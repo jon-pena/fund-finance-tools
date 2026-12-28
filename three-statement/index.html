@@ -1,0 +1,804 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found]){display:none!important}</style></head><body>
+<title>3-Statement Sandbox</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root{
+    --ink-900:#1C2430;
+    --ink-600:#525C63;
+    --ink-400:#7C858B;
+    --paper-0:#E9EBE3;
+    --paper-1:#F7F7F2;
+    --paper-2:#FFFFFF;
+    --line:#D6DACE;
+    --line-strong:#B9BFB1;
+    --navy:#2B3A55;
+    --navy-soft:#3E5170;
+    --navy-tint:#DFE3EC;
+    --good:#3F7D58;
+    --good-tint:#DEEAE1;
+    --bad:#AE4A3C;
+    --bad-tint:#F2DFDA;
+    --warn:#A97426;
+    --warn-tint:#F1E4CB;
+    --shadow: 0 1px 2px rgba(28,36,48,0.06), 0 8px 24px -12px rgba(28,36,48,0.18);
+    --hist-tint: #E4E8F0;
+    --radius: 10px;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --ink-900:#ECEEE7;
+      --ink-600:#B7BEB8;
+      --ink-400:#8A928C;
+      --paper-0:#12171D;
+      --paper-1:#1A212A;
+      --paper-2:#212934;
+      --line:#323B44;
+      --line-strong:#454F59;
+      --navy:#8FA4C9;
+      --navy-soft:#A9BBDA;
+      --navy-tint:#26314A;
+      --good:#6FBE8B;
+      --good-tint:#20362A;
+      --bad:#E28577;
+      --bad-tint:#3D2622;
+      --warn:#D9AA5C;
+      --warn-tint:#3A2E17;
+      --shadow: 0 1px 2px rgba(0,0,0,0.35), 0 8px 24px -12px rgba(0,0,0,0.5);
+      --hist-tint: #24304A;
+    }
+  }
+  :root[data-theme="dark"]{
+    --ink-900:#ECEEE7;
+    --ink-600:#B7BEB8;
+    --ink-400:#8A928C;
+    --paper-0:#12171D;
+    --paper-1:#1A212A;
+    --paper-2:#212934;
+    --line:#323B44;
+    --line-strong:#454F59;
+    --navy:#8FA4C9;
+    --navy-soft:#A9BBDA;
+    --navy-tint:#26314A;
+    --good:#6FBE8B;
+    --good-tint:#20362A;
+    --bad:#E28577;
+    --bad-tint:#3D2622;
+    --warn:#D9AA5C;
+    --warn-tint:#3A2E17;
+    --shadow: 0 1px 2px rgba(0,0,0,0.35), 0 8px 24px -12px rgba(0,0,0,0.5);
+    --hist-tint: #24304A;
+  }
+
+  *{ box-sizing:border-box; }
+  html{ color-scheme: light dark; }
+  body{
+    margin:0;
+    background:var(--paper-0);
+    color:var(--ink-900);
+    font-family:var(--sans);
+    font-size:14px;
+    line-height:1.5;
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; animation:none !important; }
+  }
+
+  h1,h2,h3{ font-family:var(--serif); font-weight:600; text-wrap:balance; margin:0; }
+  a{ color:var(--navy); }
+  button{ font-family:var(--sans); }
+
+  .app{
+    display:grid;
+    grid-template-columns: 322px 1fr;
+    gap:20px;
+    max-width:1320px;
+    margin:0 auto;
+    padding:20px;
+  }
+  @media (max-width:900px){
+    .app{ grid-template-columns:1fr; padding:14px; gap:16px; }
+  }
+
+  /* ---------- Sidebar / controls ---------- */
+  .controls{
+    background:var(--paper-1);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:20px 18px 22px;
+    align-self:start;
+    position:sticky;
+    top:16px;
+    max-height:calc(100vh - 32px);
+    overflow-y:auto;
+  }
+  @media (max-width:900px){
+    .controls{ position:static; max-height:none; }
+  }
+  .controls-head h1{ font-size:21px; letter-spacing:-0.01em; }
+  .controls-head .subtitle{
+    margin:6px 0 14px;
+    color:var(--ink-600);
+    font-size:12.5px;
+    line-height:1.45;
+  }
+  .btn-reset{
+    display:inline-flex; align-items:center; gap:6px;
+    background:var(--paper-2);
+    border:1px solid var(--line-strong);
+    color:var(--ink-900);
+    font-size:12px; font-weight:600;
+    padding:7px 12px;
+    border-radius:7px;
+    cursor:pointer;
+    margin-bottom:6px;
+  }
+  .btn-reset:hover{ border-color:var(--navy); color:var(--navy); }
+  .btn-reset:focus-visible{ outline:2px solid var(--navy); outline-offset:2px; }
+
+  .control-group{
+    margin-top:20px;
+    padding-top:16px;
+    border-top:1px solid var(--line);
+  }
+  .control-group h2{
+    font-family:var(--sans);
+    font-size:11px;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:0.08em;
+    color:var(--ink-400);
+    margin-bottom:10px;
+  }
+  .slider-row{ margin-bottom:14px; }
+  .slider-row:last-child{ margin-bottom:0; }
+  .slider-row .row-top{
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin-bottom:5px;
+  }
+  .slider-row label{ font-size:12.5px; color:var(--ink-900); }
+  .slider-row .val{
+    font-family:var(--mono); font-size:12.5px; font-weight:500;
+    color:var(--navy); font-variant-numeric:tabular-nums;
+    min-width:3.5em; text-align:right;
+  }
+  input[type="range"]{
+    -webkit-appearance:none; appearance:none;
+    width:100%; height:4px;
+    background:var(--line-strong);
+    border-radius:2px;
+    outline:none;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; appearance:none;
+    width:15px; height:15px; border-radius:50%;
+    background:var(--navy);
+    border:2px solid var(--paper-1);
+    box-shadow:0 0 0 1px var(--navy);
+    cursor:pointer; margin-top:-6px;
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:13px; height:13px; border-radius:50%;
+    background:var(--navy); border:2px solid var(--paper-1);
+    box-shadow:0 0 0 1px var(--navy); cursor:pointer;
+  }
+  input[type="range"]::-webkit-slider-runnable-track{ height:4px; border-radius:2px; }
+  input[type="range"]:focus-visible::-webkit-slider-thumb{ outline:2px solid var(--navy); outline-offset:2px; }
+
+  .footnote{
+    margin-top:20px; padding-top:14px; border-top:1px solid var(--line);
+    font-size:11px; line-height:1.55; color:var(--ink-400);
+  }
+
+  /* ---------- Main workspace ---------- */
+  .workspace{ min-width:0; }
+
+  .snapshot{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:12px;
+    margin-bottom:14px;
+  }
+  @media (max-width:720px){ .snapshot{ grid-template-columns:repeat(2,1fr); } }
+  .stat-card{
+    background:var(--paper-1);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:13px 14px;
+  }
+  .stat-card .stat-label{
+    font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em;
+    color:var(--ink-400); margin-bottom:6px;
+  }
+  .stat-card .stat-value{
+    font-family:var(--mono); font-size:21px; font-weight:600;
+    font-variant-numeric:tabular-nums; display:flex; align-items:baseline; gap:6px;
+  }
+  .stat-card .stat-sub{ font-size:11px; color:var(--ink-600); margin-top:3px; }
+  .pill{
+    display:inline-block; font-size:10.5px; font-weight:700; font-family:var(--sans);
+    padding:2px 7px; border-radius:99px; vertical-align:middle;
+  }
+  .pill.good{ background:var(--good-tint); color:var(--good); }
+  .pill.bad{ background:var(--bad-tint); color:var(--bad); }
+  .pill.warn{ background:var(--warn-tint); color:var(--warn); }
+  .dot{ width:8px;height:8px;border-radius:50%;display:inline-block; }
+  .dot.good{ background:var(--good); } .dot.bad{ background:var(--bad); }
+
+  .status-line{
+    font-size:12.5px; color:var(--ink-600); margin:2px 2px 16px;
+    display:flex; align-items:center; gap:7px;
+  }
+  .status-line strong{ color:var(--ink-900); font-weight:600; }
+
+  .charts{
+    display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px;
+  }
+  @media (max-width:720px){ .charts{ grid-template-columns:1fr; } }
+  .chart-card{
+    background:var(--paper-1); border:1px solid var(--line); border-radius:var(--radius);
+    padding:14px 16px 10px;
+  }
+  .chart-card h3{
+    font-family:var(--sans); font-size:11.5px; font-weight:600; color:var(--ink-600);
+    margin-bottom:8px;
+  }
+  .chart-card svg{ display:block; width:100%; height:auto; overflow:visible; }
+  .chart-legend{ display:flex; gap:14px; margin-top:6px; font-size:10.5px; color:var(--ink-400); }
+  .chart-legend span{ display:inline-flex; align-items:center; gap:5px; }
+  .chart-legend i{ width:12px; height:2px; display:inline-block; }
+
+  .tabs{
+    display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:0;
+    overflow-x:auto;
+  }
+  .tab{
+    background:none; border:none; cursor:pointer;
+    font-family:var(--sans); font-size:12.5px; font-weight:600; color:var(--ink-400);
+    padding:9px 14px; border-bottom:2px solid transparent; white-space:nowrap;
+  }
+  .tab:hover{ color:var(--ink-900); }
+  .tab.active{ color:var(--navy); border-bottom-color:var(--navy); }
+  .tab:focus-visible{ outline:2px solid var(--navy); outline-offset:-2px; }
+
+  .table-wrap{
+    background:var(--paper-1);
+    border:1px solid var(--line); border-top:none;
+    border-radius:0 0 var(--radius) var(--radius);
+    overflow-x:auto;
+  }
+  table{ border-collapse:collapse; width:100%; min-width:640px; }
+  caption{ display:none; }
+  thead th{
+    position:sticky; top:0; background:var(--paper-1);
+    font-family:var(--sans); font-size:10.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:0.05em; color:var(--ink-400);
+    text-align:right; padding:12px 14px 8px; border-bottom:1px solid var(--line-strong);
+  }
+  thead th:first-child{ text-align:left; }
+  tbody td{
+    padding:6px 14px; text-align:right; font-family:var(--mono); font-size:12.5px;
+    font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--ink-900);
+  }
+  tbody td:first-child{
+    text-align:left; font-family:var(--sans); font-size:12.5px; color:var(--ink-900);
+    white-space:normal; min-width:220px;
+  }
+  tr.section-hd td{
+    background:var(--navy-tint); color:var(--navy); font-weight:700;
+    font-family:var(--sans); font-size:11px; text-transform:uppercase; letter-spacing:0.05em;
+    padding:8px 14px;
+  }
+  tr.subtotal td{ font-weight:700; border-top:1px solid var(--line-strong); }
+  tr.memo td{ color:var(--ink-400); font-style:italic; font-size:11.5px; }
+  tr.memo td:first-child{ padding-left:26px; }
+  tr.spacer td{ padding:4px; border:none; }
+  tr.check-row td{ font-weight:700; background:var(--paper-2); border-top:1px solid var(--line-strong); border-bottom:1px solid var(--line-strong); }
+  tr.subhead td{ font-weight:700; font-style:italic; color:var(--ink-600); padding-top:12px; }
+  td.neg{ color:var(--bad); }
+  td.na{ color:var(--ink-400); }
+  td.hist-col, th.hist-col{ background: var(--hist-tint); }
+</style>
+
+<div class="app">
+  <aside class="controls" aria-label="Model assumptions">
+    <div class="controls-head">
+      <h1>3-Statement Sandbox</h1>
+      <p class="subtitle">Acme Industrial Corp. &mdash; move the assumptions and watch the Income Statement, Cash Flow Statement, Balance Sheet and debt schedule stay in sync.</p>
+      <button class="btn-reset" id="resetBtn" type="button">&#8634; Reset to base case</button>
+    </div>
+
+    <div class="control-group" id="group-growth">
+      <h2>Growth &amp; Margins</h2>
+      <div class="slider-row" data-key="growth">
+        <div class="row-top"><label>Revenue growth</label><span class="val"></span></div>
+        <input type="range" min="-10" max="20" step="0.5">
+      </div>
+      <div class="slider-row" data-key="cogsPct">
+        <div class="row-top"><label>COGS % of revenue</label><span class="val"></span></div>
+        <input type="range" min="35" max="85" step="1">
+      </div>
+      <div class="slider-row" data-key="sgaPct">
+        <div class="row-top"><label>SG&amp;A % of revenue</label><span class="val"></span></div>
+        <input type="range" min="5" max="35" step="1">
+      </div>
+      <div class="slider-row" data-key="daPct">
+        <div class="row-top"><label>D&amp;A % of revenue</label><span class="val"></span></div>
+        <input type="range" min="1" max="12" step="0.5">
+      </div>
+      <div class="slider-row" data-key="capexPct">
+        <div class="row-top"><label>Capex % of revenue</label><span class="val"></span></div>
+        <input type="range" min="1" max="16" step="0.5">
+      </div>
+    </div>
+
+    <div class="control-group" id="group-wc">
+      <h2>Working Capital</h2>
+      <div class="slider-row" data-key="arPct">
+        <div class="row-top"><label>Accounts receivable % rev.</label><span class="val"></span></div>
+        <input type="range" min="4" max="26" step="1">
+      </div>
+      <div class="slider-row" data-key="invPct">
+        <div class="row-top"><label>Inventory % of revenue</label><span class="val"></span></div>
+        <input type="range" min="0" max="26" step="1">
+      </div>
+      <div class="slider-row" data-key="apPct">
+        <div class="row-top"><label>Accounts payable % rev.</label><span class="val"></span></div>
+        <input type="range" min="2" max="20" step="1">
+      </div>
+    </div>
+
+    <div class="control-group" id="group-debt">
+      <h2>Debt &amp; Tax</h2>
+      <div class="slider-row" data-key="taxPct">
+        <div class="row-top"><label>Cash tax rate</label><span class="val"></span></div>
+        <input type="range" min="0" max="40" step="1">
+      </div>
+      <div class="slider-row" data-key="tlRate">
+        <div class="row-top"><label>Term Loan interest rate</label><span class="val"></span></div>
+        <input type="range" min="2" max="16" step="0.25">
+      </div>
+      <div class="slider-row" data-key="rcRate">
+        <div class="row-top"><label>Revolver interest rate</label><span class="val"></span></div>
+        <input type="range" min="2" max="16" step="0.25">
+      </div>
+      <div class="slider-row" data-key="mandAmort">
+        <div class="row-top"><label>Mandatory amortization</label><span class="val"></span></div>
+        <input type="range" min="0" max="12" step="0.5">
+      </div>
+      <div class="slider-row" data-key="sweepPct">
+        <div class="row-top"><label>Excess cash flow sweep</label><span class="val"></span></div>
+        <input type="range" min="0" max="100" step="5">
+      </div>
+    </div>
+
+    <p class="footnote">2025A historicals are fixed. Interest accrues on <em>beginning</em>-of-period debt balances, which avoids a circular calculation. Revolver commitment is capped at $50.0mm; Other Current Assets (1.5%) and Accrued Liabilities (3.0%) hold at their historical % of revenue.</p>
+  </aside>
+
+  <main class="workspace">
+    <section class="snapshot" aria-label="2030E outcomes">
+      <div class="stat-card">
+        <div class="stat-label">Balance Check, all years</div>
+        <div class="stat-value" id="statBalance">&nbsp;</div>
+        <div class="stat-sub">Assets vs. Liabilities + Equity</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">2030E Total Debt / EBITDA</div>
+        <div class="stat-value" id="statLeverage">&nbsp;</div>
+        <div class="stat-sub" id="statLeverageSub"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">2030E EBITDA / Interest</div>
+        <div class="stat-value" id="statCoverage">&nbsp;</div>
+        <div class="stat-sub" id="statCoverageSub"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">2030E Ending Cash</div>
+        <div class="stat-value" id="statCash">&nbsp;</div>
+        <div class="stat-sub" id="statCashSub"></div>
+      </div>
+    </section>
+
+    <p class="status-line" id="statusLine"></p>
+
+    <section class="charts" aria-label="Covenant trend, 2026E&ndash;2030E">
+      <div class="chart-card">
+        <h3>Total Debt / EBITDA vs. leverage covenant</h3>
+        <div id="chartLeverage"></div>
+        <div class="chart-legend">
+          <span><i style="background:var(--navy)"></i>Total Debt/EBITDA</span>
+          <span><i style="background:var(--bad);border-top:1px dashed var(--bad)"></i>Covenant ceiling</span>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>EBITDA / Interest vs. coverage covenant</h3>
+        <div id="chartCoverage"></div>
+        <div class="chart-legend">
+          <span><i style="background:var(--navy)"></i>EBITDA/Interest</span>
+          <span><i style="background:var(--bad);border-top:1px dashed var(--bad)"></i>Covenant floor</span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="Financial statements">
+      <button class="tab active" data-tab="is" role="tab" aria-selected="true">Income Statement</button>
+      <button class="tab" data-tab="cfs" role="tab" aria-selected="false">Cash Flow Statement</button>
+      <button class="tab" data-tab="bs" role="tab" aria-selected="false">Balance Sheet</button>
+      <button class="tab" data-tab="debt" role="tab" aria-selected="false">Debt &amp; Credit Stats</button>
+    </nav>
+    <div class="table-wrap">
+      <table id="tbl-is"></table>
+      <table id="tbl-cfs" hidden></table>
+      <table id="tbl-bs" hidden></table>
+      <table id="tbl-debt" hidden></table>
+    </div>
+  </main>
+</div>
+
+<script src="model.js"></script>
+<script>
+"use strict";
+
+/* =========================================================
+   FORMATTERS
+   ========================================================= */
+function fmtMoney(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "&ndash;";
+  if (Math.abs(v) < 0.05) return "&ndash;";
+  const s = "$" + Math.abs(v).toFixed(1);
+  return v < 0 ? "(" + s + ")" : s;
+}
+function fmtPct(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "&ndash;";
+  return (v * 100).toFixed(1) + "%";
+}
+function fmtMult(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "n/m";
+  return v.toFixed(2) + "x";
+}
+
+/* =========================================================
+   TABLE DEFINITIONS
+   ========================================================= */
+const TABLES = {
+  is: [
+    { hd: "Income Statement" },
+    { label: "Revenue", key: "revenue", kind: "money", bold: true },
+    { label: "% growth", key: "growthPct", kind: "pct", memo: true },
+    { label: "Cost of Goods Sold", key: "cogs", kind: "money" },
+    { label: "Gross Profit", key: "gp", kind: "money", sub: true },
+    { label: "% margin", key: "gmPct", kind: "pct", memo: true },
+    { label: "SG&A", key: "sga", kind: "money" },
+    { label: "EBITDA", key: "ebitda", kind: "money", sub: true },
+    { label: "% margin", key: "ebitdaPct", kind: "pct", memo: true },
+    { label: "Depreciation & Amortization", key: "da", kind: "money" },
+    { label: "EBIT", key: "ebit", kind: "money", sub: true },
+    { label: "Interest Expense", key: "interest", kind: "money" },
+    { label: "Pre-Tax Income (EBT)", key: "ebt", kind: "money", sub: true },
+    { label: "Income Taxes", key: "tax", kind: "money" },
+    { label: "Net Income", key: "ni", kind: "money", sub: true },
+  ],
+  cfs: [
+    { hd: "Cash Flow Statement" },
+    { label: "Net Income", key: "cfoNi", kind: "money" },
+    { label: "(+) Depreciation & Amortization", key: "cfoDa", kind: "money" },
+    { label: "(Increase) / Decrease in Net Working Capital", key: "cfoNwc", kind: "money" },
+    { label: "Cash Flow from Operations", key: "cfo", kind: "money", sub: true },
+    { label: "Capital Expenditures", key: "capex", kind: "money" },
+    { label: "Cash Flow from Investing", key: "cfi", kind: "money", sub: true },
+    { label: "Mandatory Term Loan Amortization", key: "cfsMand", kind: "money" },
+    { label: "Term Loan Optional (Excess Cash Flow) Sweep", key: "cfsSweep", kind: "money" },
+    { label: "Revolver Draw / (Paydown)", key: "cfsDraw", kind: "money" },
+    { label: "Cash Flow from Financing", key: "cff", kind: "money", sub: true },
+    { label: "Net Change in Cash", key: "netChange", kind: "money", sub: true },
+    { label: "(+) Beginning Cash", key: "begCash", kind: "money" },
+    { label: "Ending Cash", key: "cash", kind: "money", sub: true },
+  ],
+  bs: [
+    { hd: "Balance Sheet" },
+    { label: "Assets", subhead: true },
+    { label: "Cash", key: "cash", kind: "money" },
+    { label: "Accounts Receivable", key: "ar", kind: "money" },
+    { label: "Inventory", key: "inv", kind: "money" },
+    { label: "Other Current Assets", key: "oca", kind: "money" },
+    { label: "Total Current Assets", key: "tca", kind: "money", sub: true },
+    { label: "PP&E, net", key: "ppe", kind: "money" },
+    { label: "Total Assets", key: "ta", kind: "money", sub: true },
+    { label: "Liabilities & Equity", subhead: true },
+    { label: "Accounts Payable", key: "ap", kind: "money" },
+    { label: "Accrued Liabilities", key: "accrued", kind: "money" },
+    { label: "Total Current Liabilities", key: "tcl", kind: "money", sub: true },
+    { label: "Revolver", key: "revolver", kind: "money" },
+    { label: "Term Loan", key: "termLoan", kind: "money" },
+    { label: "Total Liabilities", key: "tliab", kind: "money", sub: true },
+    { label: "Beginning Equity", key: "begEquity", kind: "money" },
+    { label: "(+) Net Income", key: "niAdd", kind: "money" },
+    { label: "Ending Equity", key: "equity", kind: "money", sub: true },
+    { label: "Total Liabilities & Equity", key: "tle", kind: "money", sub: true },
+    { label: "Balance Check (Assets &minus; Liab. &amp; Equity)", key: "balanceCheck", kind: "money", check: true },
+  ],
+  debt: [
+    { hd: "Debt Schedule" },
+    { label: "Term Loan (Senior Secured TLB)", subhead: true },
+    { label: "Beginning Balance", key: "tlBeg", kind: "money" },
+    { label: "(&minus;) Mandatory Amortization", key: "tlMand", kind: "money" },
+    { label: "(&minus;) Optional (Excess Cash Flow) Sweep", key: "tlSweep", kind: "money" },
+    { label: "Ending Balance", key: "tlEnd", kind: "money", sub: true },
+    { label: "Interest Rate", key: "tlRate", kind: "pct" },
+    { label: "Interest Expense (on Beg. Balance)", key: "tlInt", kind: "money" },
+    { label: "Revolving Credit Facility", subhead: true },
+    { label: "Beginning Balance", key: "rcBeg", kind: "money" },
+    { label: "Draw / (Paydown)", key: "rcDraw", kind: "money" },
+    { label: "Ending Balance", key: "rcEnd", kind: "money", sub: true },
+    { label: "Interest Rate", key: "rcRate", kind: "pct" },
+    { label: "Interest Expense (on Beg. Balance)", key: "rcInt", kind: "money" },
+    { label: "Total Interest Expense", key: "totInt", kind: "money", sub: true },
+    { label: "Credit Statistics", hd2: true },
+    { label: "Total Debt (Revolver + Term Loan)", key: "totalDebt", kind: "money" },
+    { label: "Total Debt / EBITDA", key: "leverage", kind: "mult", sub: true },
+    { label: "Net Debt", key: "netDebt", kind: "money" },
+    { label: "Net Debt / EBITDA", key: "netLev", kind: "mult", sub: true },
+    { label: "EBITDA / Interest", key: "coverage", kind: "mult", sub: true },
+    { label: "Max Leverage Covenant", key: "maxLevCovenant", kind: "mult" },
+    { label: "Min Coverage Covenant", key: "minCovCovenant", kind: "mult" },
+  ],
+};
+
+function fmtByKind(v, kind) {
+  if (kind === "money") return fmtMoney(v);
+  if (kind === "pct") return fmtPct(v);
+  if (kind === "mult") return fmtMult(v);
+  return v;
+}
+
+function renderTable(tableEl, rows, model) {
+  let html = "<thead><tr><th>($ in millions)</th>";
+  model.forEach((y, i) => {
+    html += `<th class="${i === 0 ? "hist-col" : ""}">${y.year}</th>`;
+  });
+  html += "</tr></thead><tbody>";
+
+  rows.forEach(r => {
+    if (r.hd) {
+      html += `<tr class="section-hd"><td colspan="${model.length + 1}">${r.hd}</td></tr>`;
+      return;
+    }
+    if (r.hd2) {
+      html += `<tr class="section-hd"><td colspan="${model.length + 1}">${r.label}</td></tr>`;
+      return;
+    }
+    if (r.subhead) {
+      html += `<tr class="subhead"><td colspan="${model.length + 1}">${r.label}</td></tr>`;
+      return;
+    }
+    const cls = r.check ? "check-row" : (r.sub ? "subtotal" : (r.memo ? "memo" : ""));
+    html += `<tr class="${cls}"><td>${r.label}</td>`;
+    model.forEach((y, i) => {
+      const raw = y[r.key];
+      let display;
+      if (raw === null || raw === undefined) {
+        display = '<span class="na">&ndash;</span>';
+      } else {
+        display = fmtByKind(raw, r.kind);
+        if (typeof raw === "number" && raw < -0.05 && r.kind === "money") {
+          display = `<span class="neg">${display}</span>`;
+        }
+      }
+      html += `<td class="${i === 0 ? "hist-col" : ""}">${display}</td>`;
+    });
+    html += "</tr>";
+  });
+  html += "</tbody>";
+  tableEl.innerHTML = html;
+}
+
+/* =========================================================
+   CHARTS — hand-drawn SVG, no library
+   ========================================================= */
+function drawCovenantChart(containerEl, years, values, thresholds, opts) {
+  const w = 400, h = 160, padL = 34, padR = 10, padT = 12, padB = 22;
+  const innerW = w - padL - padR, innerH = h - padT - padB;
+  const n = years.length;
+
+  const allVals = values.concat(thresholds).filter(v => v !== null && Number.isFinite(v));
+  let lo = Math.min(0, ...allVals);
+  let hi = Math.max(...allVals);
+  const pad = (hi - lo) * 0.15 || 1;
+  lo = Math.max(0, lo - pad);
+  hi = hi + pad;
+
+  const x = i => padL + (n === 1 ? innerW / 2 : (innerW * i) / (n - 1));
+  const y = v => padT + innerH - ((v - lo) / (hi - lo)) * innerH;
+
+  let gridlines = "";
+  const steps = 4;
+  for (let s = 0; s <= steps; s++) {
+    const val = lo + ((hi - lo) * s) / steps;
+    const yy = y(val);
+    gridlines += `<line x1="${padL}" y1="${yy}" x2="${w - padR}" y2="${yy}" stroke="var(--line)" stroke-width="1"/>`;
+    gridlines += `<text x="${padL - 6}" y="${yy + 3}" text-anchor="end" font-size="9" fill="var(--ink-400)" font-family="var(--mono)">${val.toFixed(1)}${opts.suffix || ""}</text>`;
+  }
+
+  let xlabels = "";
+  years.forEach((yr, i) => {
+    xlabels += `<text x="${x(i)}" y="${h - 4}" text-anchor="middle" font-size="9" fill="var(--ink-400)" font-family="var(--sans)">${yr.replace("E", "")}</text>`;
+  });
+
+  const threshPts = thresholds.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  const threshLine = `<polyline points="${threshPts}" fill="none" stroke="var(--bad)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+
+  const valPts = values.map((v, i) => `${x(i)},${y(v)}`).join(" ");
+  const areaPts = `${x(0)},${y(lo)} ${valPts} ${x(n - 1)},${y(lo)}`;
+  const area = `<polygon points="${areaPts}" fill="var(--navy)" fill-opacity="0.08"/>`;
+  const line = `<polyline points="${valPts}" fill="none" stroke="var(--navy)" stroke-width="2"/>`;
+
+  let dots = "";
+  values.forEach((v, i) => {
+    const pass = opts.passFn(v, thresholds[i]);
+    const color = pass ? "var(--good)" : "var(--bad)";
+    const r = i === n - 1 ? 4 : 3;
+    dots += `<circle cx="${x(i)}" cy="${y(v)}" r="${r}" fill="${color}" stroke="var(--paper-1)" stroke-width="1.5"/>`;
+  });
+  const lastLabel = `<text x="${x(n - 1)}" y="${y(values[n - 1]) - 9}" text-anchor="end" font-size="11" font-weight="600" fill="var(--ink-900)" font-family="var(--mono)">${opts.fmt(values[n - 1])}</text>`;
+
+  containerEl.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${opts.aria}">${gridlines}${xlabels}${area}${threshLine}${line}${dots}${lastLabel}</svg>`;
+}
+
+/* =========================================================
+   STATE + WIRING
+   ========================================================= */
+const SPECS = {
+  growth: { min: -10, max: 20, div: 100 },
+  cogsPct: { min: 35, max: 85, div: 100 },
+  sgaPct: { min: 5, max: 35, div: 100 },
+  daPct: { min: 1, max: 12, div: 100 },
+  capexPct: { min: 1, max: 16, div: 100 },
+  arPct: { min: 4, max: 26, div: 100 },
+  invPct: { min: 0, max: 26, div: 100 },
+  apPct: { min: 2, max: 20, div: 100 },
+  taxPct: { min: 0, max: 40, div: 100 },
+  tlRate: { min: 2, max: 16, div: 100 },
+  rcRate: { min: 2, max: 16, div: 100 },
+  mandAmort: { min: 0, max: 12, div: 1 },
+  sweepPct: { min: 0, max: 100, div: 100 },
+};
+
+let assumptions = { ...DEFAULT_ASSUMPTIONS };
+
+function labelFor(key, v) {
+  if (key === "mandAmort") return "$" + v.toFixed(1) + "mm";
+  return (v * 100).toFixed(key === "tlRate" || key === "rcRate" ? 2 : 1) + "%";
+}
+
+function syncSliderUI() {
+  document.querySelectorAll(".slider-row").forEach(row => {
+    const key = row.dataset.key;
+    const input = row.querySelector("input");
+    const val = row.querySelector(".val");
+    input.value = assumptions[key] * SPECS[key].div;
+    val.textContent = labelFor(key, assumptions[key]);
+  });
+}
+
+function render() {
+  const model = computeSeries(assumptions);
+
+  // Snapshot
+  const maxCheck = Math.max(...model.map(y => Math.abs(y.balanceCheck)));
+  const balOk = maxCheck < 0.05;
+  document.getElementById("statBalance").innerHTML =
+    balOk ? `<span class="dot good"></span>&nbsp;Balanced` : `<span class="dot bad"></span>&nbsp;Off ${fmtMoney(maxCheck)}`;
+
+  const last = model[5];
+  document.getElementById("statLeverage").textContent = fmtMult(last.leverage);
+  document.getElementById("statLeverageSub").innerHTML =
+    last.levPass === null ? "" : (last.levPass
+      ? `<span class="pill good">within ${fmtMult(last.maxLevCovenant)} ceiling</span>`
+      : `<span class="pill bad">breaches ${fmtMult(last.maxLevCovenant)} ceiling</span>`);
+
+  document.getElementById("statCoverage").textContent = fmtMult(last.coverage);
+  document.getElementById("statCoverageSub").innerHTML =
+    last.covPass === null ? "" : (last.covPass
+      ? `<span class="pill good">above ${fmtMult(last.minCovCovenant)} floor</span>`
+      : `<span class="pill bad">below ${fmtMult(last.minCovCovenant)} floor</span>`);
+
+  document.getElementById("statCash").textContent = fmtMoney(last.cash);
+  const rcBreachYear = model.find(y => y.rcBreach);
+  document.getElementById("statCashSub").innerHTML = rcBreachYear
+    ? `<span class="pill bad">revolver exceeds $50.0mm in ${rcBreachYear.year}</span>`
+    : `<span class="pill good">revolver undrawn / within capacity</span>`;
+
+  // Status line
+  const projYears = model.slice(1);
+  const levBreaches = projYears.filter(y => y.levPass === false).map(y => y.year);
+  const covBreaches = projYears.filter(y => y.covPass === false).map(y => y.year);
+  const rcBreaches = projYears.filter(y => y.rcBreach).map(y => y.year);
+  const statusEl = document.getElementById("statusLine");
+  if (!balOk) {
+    statusEl.innerHTML = `<span class="dot bad"></span> The model does not balance &mdash; this shouldn't happen with the sliders alone; try Reset.`;
+  } else if (levBreaches.length === 0 && covBreaches.length === 0 && rcBreaches.length === 0) {
+    statusEl.innerHTML = `<span class="dot good"></span> <strong>Clean credit:</strong> no covenant breaches or revolver capacity issues across 2026E&ndash;2030E.`;
+  } else {
+    const parts = [];
+    if (levBreaches.length) parts.push(`leverage covenant breached in ${levBreaches.join(", ")}`);
+    if (covBreaches.length) parts.push(`coverage covenant breached in ${covBreaches.join(", ")}`);
+    if (rcBreaches.length) parts.push(`revolver capacity exceeded in ${rcBreaches.join(", ")}`);
+    statusEl.innerHTML = `<span class="dot bad"></span> <strong>Credit stress:</strong> ${parts.join("; ")}.`;
+  }
+
+  // Charts
+  drawCovenantChart(
+    document.getElementById("chartLeverage"),
+    projYears.map(y => y.year),
+    projYears.map(y => y.leverage === null ? 0 : y.leverage),
+    projYears.map(y => y.maxLevCovenant),
+    { fmt: fmtMult, suffix: "x", passFn: (v, t) => v <= t + 1e-9, aria: "Total debt to EBITDA versus covenant ceiling by year" }
+  );
+  drawCovenantChart(
+    document.getElementById("chartCoverage"),
+    projYears.map(y => y.year),
+    projYears.map(y => y.coverage === null ? 0 : y.coverage),
+    projYears.map(y => y.minCovCovenant),
+    { fmt: fmtMult, suffix: "x", passFn: (v, t) => v >= t - 1e-9, aria: "EBITDA to interest coverage versus covenant floor by year" }
+  );
+
+  // Tables
+  renderTable(document.getElementById("tbl-is"), TABLES.is, model);
+  renderTable(document.getElementById("tbl-cfs"), TABLES.cfs, model);
+  renderTable(document.getElementById("tbl-bs"), TABLES.bs, model);
+  renderTable(document.getElementById("tbl-debt"), TABLES.debt, model);
+}
+
+function wireControls() {
+  document.querySelectorAll(".slider-row").forEach(row => {
+    const key = row.dataset.key;
+    const input = row.querySelector("input");
+    input.addEventListener("input", () => {
+      assumptions[key] = parseFloat(input.value) / SPECS[key].div;
+      row.querySelector(".val").textContent = labelFor(key, assumptions[key]);
+      render();
+      try { localStorage.setItem("levfin-sandbox-assumptions", JSON.stringify(assumptions)); } catch (e) {}
+    });
+  });
+
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    assumptions = { ...DEFAULT_ASSUMPTIONS };
+    syncSliderUI();
+    render();
+    try { localStorage.removeItem("levfin-sandbox-assumptions"); } catch (e) {}
+  });
+
+  document.querySelectorAll(".tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tab").forEach(t => { t.classList.remove("active"); t.setAttribute("aria-selected", "false"); });
+      tab.classList.add("active");
+      tab.setAttribute("aria-selected", "true");
+      const key = tab.dataset.tab;
+      ["is", "cfs", "bs", "debt"].forEach(k => {
+        document.getElementById("tbl-" + k).hidden = k !== key;
+      });
+    });
+  });
+}
+
+function init() {
+  try {
+    const saved = localStorage.getItem("levfin-sandbox-assumptions");
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      Object.keys(DEFAULT_ASSUMPTIONS).forEach(k => {
+        if (typeof parsed[k] === "number") assumptions[k] = parsed[k];
+      });
+    }
+  } catch (e) {}
+  syncSliderUI();
+  wireControls();
+  render();
+}
+
+init();
+</script>
+
+</body></html>

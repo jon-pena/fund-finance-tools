@@ -1,0 +1,1545 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}</style></head><body>
+<title>Waterfall Mechanics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  /* ============ DESIGN TOKENS ============ */
+  :root {
+    --paper: #F7F4EE;
+    --paper-raised: #FFFFFF;
+    --paper-sunken: #EFEAE0;
+    --ink: #1E2A32;
+    --ink-soft: #5B6870;
+    --ink-faint: #8A9298;
+    --line: #DDD6C7;
+    --line-strong: #C9C0AC;
+
+    --lp-blue: #3B6E8C;
+    --lp-blue-ink: #24475C;
+    --lp-blue-soft: #DCE7EC;
+    --lp-blue-soft-line: #B9CEDA;
+
+    --gp-gold: #A87322;
+    --gp-gold-ink: #7A5419;
+    --gp-gold-soft: #F2E6CC;
+    --gp-gold-soft-line: #DFC79A;
+
+    --danger: #A6432F;
+    --danger-soft: #F3E0DA;
+    --good: #3F7A5C;
+    --good-soft: #DEEBE3;
+
+    --focus-ring: #3B6E8C;
+    --shadow: 0 1px 2px rgba(30,42,50,0.06), 0 4px 16px rgba(30,42,50,0.05);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #14191B;
+      --paper-raised: #1B2224;
+      --paper-sunken: #10151A;
+      --ink: #ECE7DA;
+      --ink-soft: #A9B0AA;
+      --ink-faint: #757F79;
+      --line: #2B3336;
+      --line-strong: #3A4448;
+
+      --lp-blue: #7FB0CE;
+      --lp-blue-ink: #BFDCEB;
+      --lp-blue-soft: #1E323D;
+      --lp-blue-soft-line: #2C4C5C;
+
+      --gp-gold: #D9A94E;
+      --gp-gold-ink: #EBCB8C;
+      --gp-gold-soft: #362A15;
+      --gp-gold-soft-line: #55411F;
+
+      --danger: #DD8168;
+      --danger-soft: #3A241E;
+      --good: #77C39A;
+      --good-soft: #1E3327;
+
+      --focus-ring: #7FB0CE;
+      --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 4px 20px rgba(0,0,0,0.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #14191B;
+    --paper-raised: #1B2224;
+    --paper-sunken: #10151A;
+    --ink: #ECE7DA;
+    --ink-soft: #A9B0AA;
+    --ink-faint: #757F79;
+    --line: #2B3336;
+    --line-strong: #3A4448;
+
+    --lp-blue: #7FB0CE;
+    --lp-blue-ink: #BFDCEB;
+    --lp-blue-soft: #1E323D;
+    --lp-blue-soft-line: #2C4C5C;
+
+    --gp-gold: #D9A94E;
+    --gp-gold-ink: #EBCB8C;
+    --gp-gold-soft: #362A15;
+    --gp-gold-soft-line: #55411F;
+
+    --danger: #DD8168;
+    --danger-soft: #3A241E;
+    --good: #77C39A;
+    --good-soft: #1E3327;
+
+    --focus-ring: #7FB0CE;
+    --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 4px 20px rgba(0,0,0,0.35);
+  }
+
+  --font-display: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'IBM Plex Sans', -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  h1, h2, h3 { font-family: 'Source Serif 4', Georgia, serif; font-weight: 600; text-wrap: balance; margin: 0; }
+  .num, .mono, input[type="number"], .tier-amt, .stat-value {
+    font-family: 'IBM Plex Mono', 'SF Mono', Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  a { color: var(--lp-blue-ink); }
+
+  ::selection { background: var(--gp-gold-soft); }
+
+  /* ============ SHELL LAYOUT ============ */
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 24px 80px;
+  }
+
+  .masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 22px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  .masthead .kicker {
+    font-size: 11.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--gp-gold-ink);
+    font-weight: 600;
+  }
+  .masthead h1 {
+    font-size: clamp(26px, 4vw, 34px);
+    letter-spacing: -0.01em;
+  }
+  .masthead p {
+    margin: 4px 0 0;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    font-size: 14.5px;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+
+  /* ============ NAV RAIL ============ */
+  .rail {
+    position: sticky;
+    top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-left: 2px solid var(--line);
+    padding-left: 0;
+  }
+  .rail button {
+    all: unset;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 10px 16px;
+    margin-left: -2px;
+    border-left: 2px solid transparent;
+    color: var(--ink-soft);
+    transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+    border-radius: 0 4px 4px 0;
+  }
+  .rail button .t-index {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    color: var(--ink-faint);
+    letter-spacing: 0.04em;
+  }
+  .rail button .t-label {
+    font-size: 13.5px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .rail button:hover { background: var(--paper-sunken); color: var(--ink); }
+  .rail button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .rail button[aria-selected="true"] {
+    border-left-color: var(--gp-gold);
+    background: var(--paper-raised);
+    color: var(--ink);
+    box-shadow: var(--shadow);
+  }
+  .rail button[aria-selected="true"] .t-index { color: var(--gp-gold-ink); }
+
+  /* ============ MAIN PANEL ============ */
+  .panel { min-width: 0; }
+  section.pane { display: none; }
+  section.pane.active { display: block; animation: fadein .25s ease; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    section.pane.active { animation: none; }
+  }
+
+  .pane-head { margin-bottom: 18px; }
+  .pane-head .eyebrow {
+    font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--ink-faint); font-weight: 600; margin-bottom: 4px;
+  }
+  .pane-head h2 { font-size: 23px; margin-bottom: 6px; }
+  .pane-head p.lede { color: var(--ink-soft); max-width: 68ch; font-size: 14.5px; }
+
+  .card {
+    background: var(--paper-raised);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px 22px;
+    box-shadow: var(--shadow);
+  }
+  .card + .card { margin-top: 16px; }
+  .card h3 { font-size: 15.5px; margin-bottom: 10px; }
+  .card h3 .sub { font-family: 'IBM Plex Sans'; font-weight: 400; color: var(--ink-faint); font-size: 12px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  /* ============ CONTROLS ============ */
+  .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 12.5px; color: var(--ink-soft); font-weight: 500;
+  }
+  .field label .val { color: var(--ink); font-size: 13.5px; font-weight: 600; }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--lp-blue-soft-line), var(--lp-blue-soft-line));
+    background-color: var(--line-strong);
+    outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--lp-blue); border: 2px solid var(--paper-raised); box-shadow: 0 0 0 1px var(--lp-blue);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--lp-blue);
+    border: 2px solid var(--paper-raised); box-shadow: 0 0 0 1px var(--lp-blue); cursor: pointer;
+  }
+  input[type="range"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
+
+  select, input[type="number"] {
+    background: var(--paper-sunken); border: 1px solid var(--line-strong); color: var(--ink);
+    border-radius: 6px; padding: 6px 9px; font-size: 13.5px; width: 100%;
+  }
+  select:focus-visible, input[type="number"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+  .toggle-row { display: flex; gap: 6px; }
+  .toggle-row button {
+    all: unset; cursor: pointer; flex: 1; text-align: center;
+    padding: 8px 10px; border-radius: 7px; border: 1px solid var(--line-strong);
+    font-size: 13px; font-weight: 500; color: var(--ink-soft);
+    transition: all .15s ease;
+  }
+  .toggle-row button[aria-pressed="true"] {
+    background: var(--lp-blue); color: #fff; border-color: var(--lp-blue);
+  }
+  .toggle-row button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+  /* ============ LEGEND ============ */
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .legend .item { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
+  .legend .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .legend .swatch.lp { background: var(--lp-blue); }
+  .legend .swatch.gp { background: var(--gp-gold); }
+
+  /* ============ TIERS (terrace/cascade visual) ============ */
+  .tiers { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+  .tier { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: center; }
+  .tier-index {
+    font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--ink-faint);
+    text-align: center; align-self: start; padding-top: 10px;
+  }
+  .tier-body { display: flex; flex-direction: column; gap: 6px; }
+  .tier-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .tier-name { font-size: 13.5px; font-weight: 600; }
+  .tier-desc { font-size: 12px; color: var(--ink-faint); }
+  .tier-amt { font-size: 13.5px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .tier-track {
+    position: relative; height: 26px; border-radius: 6px; background: var(--paper-sunken);
+    border: 1px solid var(--line); overflow: hidden;
+  }
+  .tier-fill {
+    position: absolute; inset: 0; display: flex; width: 0%;
+    transition: width .5s cubic-bezier(.22,.61,.36,1);
+  }
+  @media (prefers-reduced-motion: reduce) { .tier-fill { transition: none; } }
+  .tier-fill .seg-lp { background: var(--lp-blue); }
+  .tier-fill .seg-gp { background: var(--gp-gold); }
+  .tier-cap {
+    position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-faint); opacity: .4;
+  }
+  .tier-connector {
+    height: 12px; margin-left: 42px; width: 2px; background: var(--line-strong);
+    position: relative;
+  }
+  .tier-connector::after {
+    content: ''; position: absolute; left: -3px; bottom: -1px;
+    border: 4px solid transparent; border-top-color: var(--line-strong);
+  }
+
+  /* ============ STAT ROW ============ */
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+  @media (max-width: 640px) { .stat-row { grid-template-columns: 1fr 1fr; } }
+  .stat {
+    background: var(--paper-sunken); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .stat .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-faint); font-weight: 600; }
+  .stat .stat-value { font-size: 18px; font-weight: 600; margin-top: 3px; }
+  .stat.lp .stat-value { color: var(--lp-blue-ink); }
+  .stat.gp .stat-value { color: var(--gp-gold-ink); }
+  .stat.warn .stat-value { color: var(--danger); }
+
+  /* ============ FORMULA BLOCKS ============ */
+  .formula-block {
+    background: var(--paper-sunken); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 18px; margin: 10px 0 16px;
+  }
+  .formula-block:last-child { margin-bottom: 0; }
+  .formula-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--gp-gold-ink); font-weight: 600; margin-bottom: 7px;
+  }
+  .formula-block .eq {
+    font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600;
+    color: var(--ink); letter-spacing: 0.01em; overflow-x: auto;
+  }
+  .formula-block .eq-vars { font-size: 12.5px; color: var(--ink-soft); margin-top: 9px; line-height: 1.65; }
+  .formula-block .eq-vars b { color: var(--ink); font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+
+  /* ============ DOCUMENT FLIPPER ============ */
+  .doc-viewer { margin-top: 6px; }
+  .doc-nav-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+  .doc-nav-btn {
+    all: unset; cursor: pointer; width: 30px; height: 30px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 50%;
+    color: var(--ink-soft); font-size: 15px; transition: all .15s ease;
+  }
+  .doc-nav-btn:hover { background: var(--paper-sunken); color: var(--ink); }
+  .doc-nav-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .doc-tabs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .doc-tab-btn {
+    all: unset; cursor: pointer; font-size: 11.5px; padding: 5px 11px; border-radius: 14px;
+    border: 1px solid var(--line-strong); color: var(--ink-faint); font-weight: 500;
+    transition: all .15s ease; white-space: nowrap;
+  }
+  .doc-tab-btn:hover { color: var(--ink); }
+  .doc-tab-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .doc-tab-btn[aria-current="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  .doc-stage { position: relative; }
+  .doc-page {
+    background: var(--paper-raised); border: 1px solid var(--line); border-radius: 3px;
+    box-shadow: var(--shadow); padding: 32px 36px; max-width: 600px; margin: 0 auto;
+    font-family: 'Source Serif 4', Georgia, serif; color: var(--ink);
+    animation: docIn .3s ease;
+  }
+  @media (prefers-reduced-motion: reduce) { .doc-page { animation: none; } }
+  @keyframes docIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  .doc-badge {
+    display: inline-block; float: right; font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase; font-weight: 600;
+    color: var(--gp-gold-ink); border: 1px solid var(--gp-gold-soft-line); background: var(--gp-gold-soft);
+    padding: 3px 9px; border-radius: 20px;
+  }
+  .doc-letterhead-name { font-size: 17px; font-weight: 700; }
+  .doc-letterhead-sub { font-family: 'IBM Plex Sans', sans-serif; font-size: 11px; color: var(--ink-faint); margin-top: 3px; clear: both; }
+  .doc-title {
+    font-size: 13.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em;
+    margin: 22px 0 4px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0;
+  }
+  .doc-meta {
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 12px; color: var(--ink-soft);
+    display: flex; justify-content: space-between; margin: 12px 0; flex-wrap: wrap; gap: 4px 16px;
+  }
+  .doc-body-text { font-size: 13.5px; line-height: 1.7; margin: 14px 0; }
+  table.doc-table { width: 100%; border-collapse: collapse; font-family: 'IBM Plex Sans', sans-serif; font-size: 12.5px; margin: 14px 0; }
+  table.doc-table td { padding: 6px 0; border-top: 1px solid var(--line); }
+  table.doc-table td:last-child { text-align: right; font-family: 'IBM Plex Mono', monospace; white-space: nowrap; }
+  table.doc-table tr.total td { font-weight: 700; border-top: 1.5px solid var(--ink-faint); padding-top: 9px; }
+  .doc-foot { font-family: 'IBM Plex Sans', sans-serif; font-size: 10.5px; color: var(--ink-faint); margin-top: 20px; border-top: 1px dashed var(--line-strong); padding-top: 10px; }
+  .doc-legal-section { font-family: 'IBM Plex Sans', sans-serif; font-size: 10.5px; color: var(--ink-faint); letter-spacing: .05em; text-transform: uppercase; margin-bottom: 4px; }
+  .doc-legal-body p { margin: 0 0 11px; font-size: 13.5px; line-height: 1.75; }
+  .doc-legal-body em { font-style: italic; }
+  .doc-tie-back {
+    font-family: 'IBM Plex Sans', sans-serif; font-size: 11.5px; color: var(--lp-blue-ink);
+    background: var(--lp-blue-soft); border-radius: 6px; padding: 8px 12px; margin-top: 16px;
+  }
+
+  /* ============ DEFINITION CHIPS ============ */
+  .termset { display: flex; flex-direction: column; gap: 10px; }
+  .term { display: grid; grid-template-columns: 168px 1fr; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); }
+  .term:first-child { border-top: none; }
+  .term dt { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+  .term dd { margin: 0; font-size: 13px; color: var(--ink-soft); }
+  @media (max-width: 640px) { .term { grid-template-columns: 1fr; gap: 3px; } }
+
+  /* ============ TIMELINE (tab 3/4) ============ */
+  .tl-wrap { overflow-x: auto; padding-bottom: 4px; }
+  svg text { font-family: 'IBM Plex Sans', sans-serif; }
+  svg .mono-text { font-family: 'IBM Plex Mono', monospace; }
+
+  .callout {
+    display: flex; gap: 10px; align-items: flex-start;
+    background: var(--danger-soft); border: 1px solid var(--danger); border-radius: 8px;
+    padding: 12px 14px; font-size: 13px; color: var(--ink); margin-top: 14px;
+  }
+  .callout.good { background: var(--good-soft); border-color: var(--good); }
+  .callout .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); margin-top: 5px; flex: none; }
+  .callout.good .dot { background: var(--good); }
+
+  .note {
+    font-size: 12px; color: var(--ink-faint); border-top: 1px dashed var(--line-strong);
+    margin-top: 18px; padding-top: 12px;
+  }
+
+  /* ============ MOBILE RAIL ============ */
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .rail {
+      position: sticky; top: 0; z-index: 5; background: var(--paper);
+      flex-direction: row; overflow-x: auto; border-left: none; border-bottom: 1px solid var(--line);
+      padding-bottom: 8px; margin-bottom: 4px; gap: 4px;
+    }
+    .rail button { border-left: none; border-bottom: 2px solid transparent; flex: none; border-radius: 4px 4px 0 0; }
+    .rail button[aria-selected="true"] { border-bottom-color: var(--gp-gold); }
+  }
+
+  .body-copy { font-size: 13.5px; color: var(--ink-soft); }
+  .body-copy strong { color: var(--ink); }
+</style>
+
+<div class="shell">
+
+  <header class="masthead">
+    <div class="kicker">Private equity</div>
+    <h1>Waterfall Mechanics</h1>
+    <p>An interactive walk-through of how private equity distributions actually flow between LPs and the GP. Adjust the numbers in each tab and watch the mechanics respond.</p>
+  </header>
+
+  <div class="layout">
+    <nav class="rail" role="tablist" aria-label="Waterfall topics" id="rail"></nav>
+    <main class="panel" id="panel"></main>
+  </div>
+
+</div>
+
+<script src="model.js"></script>
+<script>
+(function(){
+
+  /* ---------- helpers ---------- */
+  const fmt = (n, opts) => {
+    opts = opts || {};
+    const abs = Math.abs(n);
+    let s;
+    if (opts.short) {
+      s = '$' + (abs/1e6).toLocaleString('en-US', {maximumFractionDigits: abs>=1e6*10?0:1}) + 'M';
+    } else {
+      s = '$' + Math.round(abs).toLocaleString('en-US');
+    }
+    return (n < 0 ? '-' : '') + s;
+  };
+  const pct = (n, d) => (n*100).toFixed(d===undefined?1:d) + '%';
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const $ = (sel, root) => (root||document).querySelector(sel);
+  const $$ = (sel, root) => Array.from((root||document).querySelectorAll(sel));
+
+  /* ---------- tab registry ---------- */
+  const TABS = [
+    { id: 'capital',   label: 'Capital Structure' },
+    { id: 'tiers',     label: 'The Waterfall Tiers' },
+    { id: 'types',     label: 'American vs. European' },
+    { id: 'risk',      label: 'Clawback & True-Up' },
+    { id: 'fees',      label: 'Fees & Offsets' },
+    { id: 'returns',   label: 'IRR: Gross vs. Net' },
+    { id: 'notices',   label: 'Notices & the LPA' },
+  ];
+
+  const rail = $('#rail');
+  const panel = $('#panel');
+
+  TABS.forEach((t, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('role','tab');
+    btn.setAttribute('aria-selected', i===0 ? 'true':'false');
+    btn.dataset.tab = t.id;
+    btn.innerHTML = '<span class="t-index">SECTION ' + String(i+1).padStart(2,'0') + '</span><span class="t-label">'+t.label+'</span>';
+    btn.addEventListener('click', () => activate(t.id));
+    rail.appendChild(btn);
+
+    const sec = document.createElement('section');
+    sec.className = 'pane' + (i===0 ? ' active':'');
+    sec.id = 'pane-' + t.id;
+    sec.setAttribute('role','tabpanel');
+    panel.appendChild(sec);
+  });
+
+  function activate(id){
+    TABS.forEach(t => {
+      $('#pane-'+t.id).classList.toggle('active', t.id===id);
+      rail.querySelector('[data-tab="'+t.id+'"]').setAttribute('aria-selected', t.id===id ? 'true':'false');
+    });
+    RENDER[id] && RENDER[id]();
+  }
+
+  const RENDER = {};
+
+  /* =========================================================
+     TAB 1 — CAPITAL STRUCTURE
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-capital');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">Before any distribution happens</div>
+        <h2>Committed, called, and contributed capital</h2>
+        <p class="lede">Every waterfall starts with a pool of capital LPs have <em>promised</em> — most of which hasn't been asked for yet. Move the slider to see how a fund draws down commitments over its investment period.</p>
+      </div>
+
+      <div class="card">
+        <h3>Fund I &mdash; $100M committed <span class="sub">illustrative</span></h3>
+        <div class="field">
+          <label>Capital called to date <span class="val" id="cap-called-val">45%</span></label>
+          <input type="range" id="cap-called" min="0" max="100" value="45" step="1">
+        </div>
+        <div class="legend">
+          <span class="item"><span class="swatch lp"></span>Called &amp; contributed</span>
+          <span class="item"><span class="swatch gp" style="background:var(--ink-faint)"></span>Unfunded commitment</span>
+        </div>
+        <div class="tier-track" style="height:34px">
+          <div class="tier-fill" id="cap-bar" style="width:45%">
+            <div class="seg-lp" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat lp"><div class="stat-label">Contributed capital</div><div class="stat-value" id="cap-stat-contrib">$45,000,000</div></div>
+          <div class="stat"><div class="stat-label">Unfunded commitment</div><div class="stat-value" id="cap-stat-unfunded">$55,000,000</div></div>
+          <div class="stat gp"><div class="stat-label">GP commitment (2%)</div><div class="stat-value" id="cap-stat-gp">$900,000</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>Committed Capital</dt><dd>The total dollar amount each LP has legally agreed to contribute over the fund's life — a promise, not yet cash in hand.</dd></div>
+          <div class="term"><dt>Called / Drawn Capital</dt><dd>The portion of committed capital the GP has formally requested via a capital call, usually to fund a new investment or pay expenses.</dd></div>
+          <div class="term"><dt>Contributed Capital</dt><dd>Capital LPs have actually wired in response to a call — this is the base the return-of-capital tier and preferred return are calculated on.</dd></div>
+          <div class="term"><dt>Unfunded Commitment</dt><dd>What's left of an LP's promise that hasn't been called yet — still available for the GP to draw on within the investment period.</dd></div>
+          <div class="term"><dt>GP Commitment</dt><dd>The stake the General Partner itself puts into the fund alongside LPs, typically 1–5% of total commitments — real skin in the game, called down like any LP's.</dd></div>
+        </dl>
+      </div>
+    `;
+    function render(){
+      const pctCalled = clamp(parseInt($('#cap-called', pane).value, 10), 0, 100) / 100;
+      const committed = 100_000_000;
+      const contributed = committed * pctCalled;
+      $('#cap-called-val', pane).textContent = Math.round(pctCalled*100) + '%';
+      $('#cap-bar', pane).style.width = (pctCalled*100) + '%';
+      $('#cap-stat-contrib', pane).textContent = fmt(contributed);
+      $('#cap-stat-unfunded', pane).textContent = fmt(committed - contributed);
+      $('#cap-stat-gp', pane).textContent = fmt(committed * 0.02);
+    }
+    $('#cap-called', pane).addEventListener('input', render);
+    RENDER.capital = render;
+    render();
+  })();
+
+  /* =========================================================
+     TAB 2 — THE WATERFALL TIERS  (core teaching tool)
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-tiers');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">The core idea</div>
+        <h2>How proceeds cascade through four tiers</h2>
+        <p class="lede">Each tier must be fully satisfied before the next one begins to fill — that's the "waterfall" in the name. Drag the top slider to change how much cash the fund has to distribute, and watch it spill downward.</p>
+      </div>
+
+      <div class="card">
+        <div class="grid-2">
+          <div class="field">
+            <label>Contributed capital <span class="val mono" id="t2-contrib-val"></span></label>
+            <input type="range" id="t2-contrib" min="10000000" max="150000000" step="1000000" value="50000000">
+          </div>
+          <div class="field">
+            <label>Preferred return (hurdle) <span class="val mono" id="t2-pref-val"></span></label>
+            <input type="range" id="t2-pref" min="0" max="15" step="0.5" value="8">
+          </div>
+          <div class="field">
+            <label>GP catch-up share <span class="val mono" id="t2-catchup-val"></span></label>
+            <input type="range" id="t2-catchup" min="50" max="100" step="5" value="100">
+          </div>
+          <div class="field">
+            <label>Carried interest <span class="val mono" id="t2-carry-val"></span></label>
+            <input type="range" id="t2-carry" min="10" max="30" step="1" value="20">
+          </div>
+        </div>
+        <div class="field" style="margin-top:2px">
+          <label>Total proceeds to distribute <span class="val mono" id="t2-proceeds-val"></span></label>
+          <input type="range" id="t2-proceeds" min="0" max="200000000" step="1000000" value="92000000">
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="legend">
+          <span class="item"><span class="swatch lp"></span>To LPs</span>
+          <span class="item"><span class="swatch gp"></span>To GP</span>
+        </div>
+        <div class="tiers" id="t2-tiers"></div>
+        <div class="stat-row">
+          <div class="stat lp"><div class="stat-label">Total to LPs</div><div class="stat-value" id="t2-total-lp"></div></div>
+          <div class="stat gp"><div class="stat-label">Total to GP</div><div class="stat-value" id="t2-total-gp"></div></div>
+          <div class="stat"><div class="stat-label">GP's effective share of profit</div><div class="stat-value" id="t2-effective"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>Return of Capital</dt><dd>Tier 1 — LPs get their contributed capital back, dollar for dollar, before anyone discusses profit.</dd></div>
+          <div class="term"><dt>Preferred Return / Hurdle</dt><dd>Tier 2 — a minimum return owed to LPs (commonly 8%) on their capital before the GP earns a cent of carry.</dd></div>
+          <div class="term"><dt>GP Catch-Up</dt><dd>Tier 3 — the GP receives an outsized share (often 100%) of the next dollars until it has "caught up" to its target carry percentage of total profit distributed so far.</dd></div>
+          <div class="term"><dt>Carried Interest</dt><dd>Tier 4 — once caught up, the GP and LPs split everything else at the agreed carry ratio (commonly 80/20) for the rest of the fund's life.</dd></div>
+        </dl>
+        <p class="note">Simplified for teaching: real funds accrue the preferred return using each LP's actual capital call dates (an IRR-based calculation), not a flat percentage of total contributed capital. The relative order and mechanics of the tiers, however, are accurate.</p>
+      </div>
+    `;
+
+    const tierDefs = [
+      { key:'roc', name:'Return of Capital', desc:'100% to LPs until contributed capital is repaid' },
+      { key:'pref', name:'Preferred Return', desc:'100% to LPs until the hurdle is met' },
+      { key:'catchup', name:'GP Catch-Up', desc:'accelerated split until GP reaches its target carry %' },
+      { key:'carry', name:'Carried Interest', desc:'remaining proceeds split at the carry ratio' },
+    ];
+    const tiersEl = $('#t2-tiers', pane);
+    tierDefs.forEach((t,i)=>{
+      const row = document.createElement('div');
+      row.innerHTML = `
+        <div class="tier">
+          <div class="tier-index">${i+1}</div>
+          <div class="tier-body">
+            <div class="tier-label-row">
+              <div>
+                <div class="tier-name">${t.name}</div>
+                <div class="tier-desc">${t.desc}</div>
+              </div>
+              <div class="tier-amt" id="t2-amt-${t.key}"></div>
+            </div>
+            <div class="tier-track">
+              <div class="tier-fill" id="t2-fill-${t.key}">
+                <div class="seg-lp" id="t2-lp-${t.key}"></div>
+                <div class="seg-gp" id="t2-gp-${t.key}"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        ${i < tierDefs.length-1 ? '<div class="tier-connector"></div>' : ''}
+      `;
+      tiersEl.appendChild(row);
+    });
+
+    function render(){
+      const contrib = parseFloat($('#t2-contrib', pane).value);
+      const prefRate = parseFloat($('#t2-pref', pane).value)/100;
+      const catchupShare = parseFloat($('#t2-catchup', pane).value)/100;
+      const carry = parseFloat($('#t2-carry', pane).value)/100;
+      const proceeds = parseFloat($('#t2-proceeds', pane).value);
+
+      $('#t2-contrib-val', pane).textContent = fmt(contrib, {short:true});
+      $('#t2-pref-val', pane).textContent = pct(prefRate,1);
+      $('#t2-catchup-val', pane).textContent = pct(catchupShare,0) + ' to GP';
+      $('#t2-carry-val', pane).textContent = pct(carry,0);
+      $('#t2-proceeds-val', pane).textContent = fmt(proceeds, {short:true});
+
+      const { roc, pref, prefAmt, catchup, catchupTotal, catchupGP, catchupLP, carryGP, carryLP, totalLP, totalGP } =
+        splitProceeds({ contrib, prefRate, catchupShare, carry, proceeds });
+
+      const tierAmounts = {
+        roc:      { total: roc,     lp: roc,       gp: 0,        cap: contrib },
+        pref:     { total: pref,    lp: pref,      gp: 0,        cap: prefAmt },
+        catchup:  { total: catchup, lp: catchupLP, gp: catchupGP,cap: catchupTotal },
+        carry:    { total: carryLP+carryGP, lp: carryLP, gp: carryGP, cap: null },
+      };
+
+      Object.keys(tierAmounts).forEach(key=>{
+        const d = tierAmounts[key];
+        const cap = d.cap;
+        const fillPct = cap ? clamp((d.total/cap)*100, 0, 100) : (d.total>0?100:0);
+        const lpPct = d.total>0 ? (d.lp/d.total)*100 : 0;
+        const gpPct = d.total>0 ? (d.gp/d.total)*100 : 0;
+        $('#t2-fill-'+key, pane).style.width = fillPct + '%';
+        $('#t2-lp-'+key, pane).style.width = lpPct + '%';
+        $('#t2-gp-'+key, pane).style.width = gpPct + '%';
+        $('#t2-amt-'+key, pane).textContent = fmt(d.total, {short:true}) + (cap ? ' / ' + fmt(cap,{short:true}) : '');
+      });
+
+      const profit = totalLP + totalGP - roc; // profit = everything above return of capital
+      $('#t2-total-lp', pane).textContent = fmt(totalLP, {short:true});
+      $('#t2-total-gp', pane).textContent = fmt(totalGP, {short:true});
+      $('#t2-effective', pane).textContent = profit>0 ? pct(totalGP/profit, 1) : '—';
+    }
+    $$('input', pane).forEach(inp => inp.addEventListener('input', render));
+    RENDER.tiers = render;
+    render();
+  })();
+
+  /* =========================================================
+     TAB 3 — AMERICAN vs EUROPEAN
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-types');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">Timing</div>
+        <h2>Deal-by-deal vs. whole-fund timing</h2>
+        <p class="lede">Same three deals, same 20% carry — the only thing that changes is <em>when</em> the GP is allowed to get paid. Toggle the structure and watch when carry hits, and where clawback risk appears.</p>
+      </div>
+
+      <div class="card">
+        <div class="toggle-row" role="group" aria-label="Waterfall structure" id="t3-toggle">
+          <button type="button" data-mode="american" aria-pressed="true">American (deal-by-deal)</button>
+          <button type="button" data-mode="european" aria-pressed="false">European (whole-fund)</button>
+        </div>
+        <div class="tl-wrap" style="margin-top:18px;">
+          <svg id="t3-svg" viewBox="0 0 860 260" role="img" aria-label="Timeline of three portfolio company exits showing when GP carry is paid under the selected waterfall structure" style="width:100%; min-width:640px; height:auto;"></svg>
+        </div>
+        <div id="t3-callout"></div>
+      </div>
+
+      <div class="card">
+        <h3>A different axis: <em>where</em> the waterfall runs</h3>
+        <p class="lede" style="margin-top:-2px;">Everything above is about <em>when</em> carry gets paid inside one waterfall calculation. A <strong>tiered / multi-tiered waterfall</strong> is a separate question: the same ROC &rarr; pref &rarr; catch-up &rarr; carry math can end up running at more than one level of the legal structure. Toggle between the two common versions.</p>
+
+        <div class="toggle-row" role="group" aria-label="Tiered structure" id="t3b-toggle">
+          <button type="button" data-mode="dealfund" aria-pressed="true">Deal-level &rarr; Fund-level</button>
+          <button type="button" data-mode="feedermaster" aria-pressed="false">Feeder &rarr; Master</button>
+        </div>
+
+        <div class="tl-wrap" style="margin-top:18px;">
+          <svg id="t3b-svg" viewBox="0 0 860 300" role="img" aria-label="Structure chart showing how capital and proceeds flow between the levels of a tiered waterfall" style="width:100%; min-width:640px; height:auto;"></svg>
+        </div>
+
+        <p id="t3b-explainer" style="margin-top:14px; font-size:14px; line-height:1.6; color:var(--ink-soft);"></p>
+
+        <table class="doc-table" id="t3b-table" style="margin-top:2px;"></table>
+
+        <div id="t3b-callout"></div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>American / Deal-by-Deal</dt><dd>Carry is calculated and paid on each investment as it exits, rather than waiting for the whole fund. Faster for the GP, but exposes it to clawback if later deals underperform.</dd></div>
+          <div class="term"><dt>European / Whole-Fund</dt><dd>Carry is only paid once LPs have received back all contributed capital plus preferred return across every deal in the fund. Slower for the GP, but structurally avoids most clawback scenarios.</dd></div>
+          <div class="term"><dt>Tiered / Multi-Tiered Waterfall</dt><dd>The waterfall math doesn't change &mdash; it's still ROC &rarr; pref &rarr; catch-up &rarr; carry &mdash; but it gets applied at more than one level: once at the deal level (as an interim, American-style calc) with the fund level acting as the final ceiling, or once at a master fund with feeder funds simply passing results through untouched.</dd></div>
+          <div class="term"><dt>Feeder Fund</dt><dd>A vehicle LPs actually commit capital to &mdash; often split by tax domicile, e.g. a US feeder and an offshore feeder &mdash; that in turn invests essentially all of its capital into a single master fund. The feeder itself typically holds no portfolio companies and runs no waterfall of its own.</dd></div>
+          <div class="term"><dt>Master Fund</dt><dd>The vehicle that actually owns the portfolio companies, where the one real carry calculation happens. Net proceeds flow back down to each feeder pro-rata to its ownership share, already net of carry.</dd></div>
+        </dl>
+      </div>
+    `;
+
+    const deals = [
+      { name:'Deal A', year:1, invested:20_000_000, exitValue:60_000_000 },
+      { name:'Deal B', year:3, invested:20_000_000, exitValue:38_000_000 },
+      { name:'Deal C', year:5, invested:20_000_000, exitValue:6_000_000 },
+    ];
+    const carry = 0.20;
+
+    let mode = 'american';
+    $$('#t3-toggle button', pane).forEach(b=>{
+      b.addEventListener('click', ()=>{
+        mode = b.dataset.mode;
+        $$('#t3-toggle button', pane).forEach(x=>x.setAttribute('aria-pressed', x===b?'true':'false'));
+        render();
+      });
+    });
+
+    function render(){
+      const svg = $('#t3-svg', pane);
+      const W = 860, H = 260, padL = 60, padR = 30, top = 40, axisY = 210;
+      const x = (yr) => padL + (yr/6)*(W-padL-padR);
+
+      let parts = [];
+      // axis
+      parts.push(`<line x1="${padL}" y1="${axisY}" x2="${W-padR}" y2="${axisY}" stroke="currentColor" stroke-opacity="0.35" />`);
+      for (let yr=0; yr<=6; yr++){
+        parts.push(`<line x1="${x(yr)}" y1="${axisY}" x2="${x(yr)}" y2="${axisY+5}" stroke="currentColor" stroke-opacity="0.35"/>`);
+        parts.push(`<text x="${x(yr)}" y="${axisY+20}" font-size="11" text-anchor="middle" fill="currentColor" opacity="0.55">Yr ${yr}</text>`);
+      }
+
+      let cumProfit = 0, cumCarryPaid = 0;
+      let gpEvents = [];
+
+      deals.forEach((d,i)=>{
+        const profit = d.exitValue - d.invested;
+        cumProfit += profit;
+        let carryPaidNow = 0;
+        if (mode === 'american') {
+          carryPaidNow = Math.max(0, profit) * carry;
+        }
+        cumCarryPaid += carryPaidNow;
+
+        const barX = x(d.year);
+        const isLoss = profit < 0;
+        const color = isLoss ? 'var(--danger)' : 'var(--lp-blue)';
+        const barH = clamp(Math.abs(profit)/70_000_000*130, 6, 130);
+        const barY = isLoss ? axisY : axisY - barH;
+
+        parts.push(`<rect x="${barX-16}" y="${barY}" width="32" height="${barH}" rx="3" fill="${color}" opacity="0.85"/>`);
+        parts.push(`<text x="${barX}" y="${axisY-barH-10<top?top-6:axisY-barH-10}" font-size="11.5" text-anchor="middle" fill="currentColor" font-weight="600">${d.name}</text>`);
+        parts.push(`<text class="mono-text" x="${barX}" y="${(isLoss?axisY+barH+16:axisY-barH-10<top?top+8:axisY-barH-10+14)}" font-size="10.5" text-anchor="middle" fill="currentColor" opacity="0.6">${profit>=0?'+':''}${fmt(profit,{short:true})}</text>`);
+
+        if (mode === 'american' && carryPaidNow > 0){
+          parts.push(`<circle cx="${barX}" cy="${top-10}" r="5" fill="var(--gp-gold)"/>`);
+          parts.push(`<text x="${barX}" y="${top-18}" font-size="10" text-anchor="middle" fill="var(--gp-gold)" font-weight="600">carry paid</text>`);
+          parts.push(`<line x1="${barX}" y1="${top-4}" x2="${barX}" y2="${barY}" stroke="var(--gp-gold)" stroke-width="1.5" stroke-dasharray="2,3"/>`);
+        }
+      });
+
+      // European: single carry event at the end, based on whole-fund profit
+      if (mode === 'european') {
+        const finalProfit = Math.max(0, cumProfit);
+        const finalCarry = finalProfit * carry;
+        const endX = x(6);
+        parts.push(`<circle cx="${endX-10}" cy="${top-10}" r="5" fill="var(--gp-gold)"/>`);
+        parts.push(`<text x="${endX-10}" y="${top-18}" font-size="10" text-anchor="middle" fill="var(--gp-gold)" font-weight="600">carry paid</text>`);
+        parts.push(`<line x1="${endX-10}" y1="${top-4}" x2="${endX-10}" y2="${axisY}" stroke="var(--gp-gold)" stroke-width="1.5" stroke-dasharray="2,3"/>`);
+        parts.push(`<text class="mono-text" x="${endX-10}" y="${top+8}" font-size="10.5" text-anchor="middle" fill="currentColor" opacity="0.7">${fmt(finalCarry,{short:true})}</text>`);
+      }
+
+      svg.innerHTML = parts.join('');
+
+      const callout = $('#t3-callout', pane);
+      if (mode === 'american') {
+        const finalProfit = cumProfit;
+        const owedCarry = Math.max(0, finalProfit) * carry;
+        const excess = cumCarryPaid - owedCarry;
+        if (excess > 0.5) {
+          callout.innerHTML = `<div class="callout"><div class="dot"></div><div><strong>Clawback exposure:</strong> the GP was paid ${fmt(cumCarryPaid,{short:true})} of carry as deals exited, but whole-fund profit only supports ${fmt(owedCarry,{short:true})}. Deal C's loss means the GP owes back roughly ${fmt(excess,{short:true})} — this is exactly the scenario a clawback provision exists to unwind.</div></div>`;
+        } else {
+          callout.innerHTML = `<div class="callout good"><div class="dot"></div><div>Carry paid to date roughly matches what whole-fund performance supports — no clawback triggered in this scenario.</div></div>`;
+        }
+      } else {
+        callout.innerHTML = `<div class="callout good"><div class="dot"></div><div>Because carry is only calculated once, after all three deals (including Deal C's loss) are known, there's nothing to claw back — the GP was never overpaid in the first place.</div></div>`;
+      }
+    }
+    RENDER.types = render;
+    render();
+
+    /* ---- Tiered / multi-tiered structure chart ---- */
+    let mode2 = 'dealfund';
+    $$('#t3b-toggle button', pane).forEach(b=>{
+      b.addEventListener('click', ()=>{
+        mode2 = b.dataset.mode;
+        $$('#t3b-toggle button', pane).forEach(x=>x.setAttribute('aria-pressed', x===b?'true':'false'));
+        renderTiered();
+      });
+    });
+
+    function box(b, stroke, fill){
+      return `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="${fill||'none'}" stroke="${stroke}" stroke-width="1.6"/>
+        <text x="${b.x+b.w/2}" y="${b.y + (b.sub ? b.h/2 - 4 : b.h/2 + 5)}" text-anchor="middle" font-size="12.5" font-weight="700" fill="currentColor">${b.label}</text>
+        ${b.sub ? `<text x="${b.x+b.w/2}" y="${b.y + b.h/2 + 13}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.6">${b.sub}</text>` : ''}`;
+    }
+    function arrow2(x1,y1,x2,y2,color,label,dashed,dx,dy){
+      const dash = dashed ? ' stroke-dasharray="5,4"' : '';
+      const id = color === 'var(--lp-blue)' ? 't3barrow-lp' : 't3barrow-gp';
+      const lbl = label ? `<text x="${(x1+x2)/2+(dx||0)}" y="${(y1+y2)/2+(dy||-6)}" text-anchor="middle" font-size="10" fill="${color}" font-weight="600">${label}</text>` : '';
+      return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.5"${dash} marker-end="url(#${id})"/>${lbl}`;
+    }
+    const defsArrows = `<defs>
+        <marker id="t3barrow-lp" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0,0 8,4 0,8" fill="var(--lp-blue)"/></marker>
+        <marker id="t3barrow-gp" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0,0 8,4 0,8" fill="var(--gp-gold)"/></marker>
+      </defs>`;
+
+    function renderTiered(){
+      const svg = $('#t3b-svg', pane);
+      const explainer = $('#t3b-explainer', pane);
+      const table = $('#t3b-table', pane);
+      const callout = $('#t3b-callout', pane);
+
+      if (mode2 === 'dealfund') {
+        const lps   = {x:320, y:16,  w:220, h:52, label:'LPs'};
+        const fund  = {x:320, y:118, w:220, h:64, label:'Fund', sub:'LPA sets the whole-fund ceiling'};
+        const dA = {x:30,  y:224, w:230, h:60, label:'Deal A SPV', sub:'interim carry (American-style)'};
+        const dB = {x:315, y:224, w:230, h:60, label:'Deal B SPV', sub:'interim carry (American-style)'};
+        const dC = {x:600, y:224, w:230, h:60, label:'Deal C SPV', sub:'loss — no interim carry'};
+
+        let s = defsArrows;
+        s += box(lps, 'var(--lp-blue)');
+        s += box(fund, 'var(--gp-gold)');
+        s += box(dA, 'currentColor');
+        s += box(dB, 'currentColor');
+        s += box(dC, 'currentColor');
+
+        s += arrow2(lps.x+lps.w/2-24, lps.y+lps.h, fund.x+fund.w/2-24, fund.y, 'var(--lp-blue)', 'capital', 0, -30, -4);
+        s += arrow2(fund.x+fund.w/2+24, fund.y, lps.x+lps.w/2+24, lps.y+lps.h, 'var(--gp-gold)', 'final split, trued up', 0, 42, 10);
+
+        [dA,dB,dC].forEach(d=>{
+          s += arrow2(fund.x+fund.w/2, fund.y+fund.h, d.x+d.w/2-18, d.y, 'var(--lp-blue)', '', 0);
+          s += arrow2(d.x+d.w/2+18, d.y, fund.x+fund.w/2, fund.y+fund.h, 'var(--gp-gold)', '', 0);
+        });
+        s += `<text x="${fund.x+fund.w/2}" y="${fund.y+fund.h+18}" text-anchor="middle" font-size="10" fill="currentColor" opacity="0.55">invests down / exit proceeds up</text>`;
+
+        svg.innerHTML = s;
+
+        const profA = deals[0].exitValue - deals[0].invested;
+        const profB = deals[1].exitValue - deals[1].invested;
+        const profC = deals[2].exitValue - deals[2].invested;
+        const interimA = Math.max(0, profA) * carry;
+        const interimB = Math.max(0, profB) * carry;
+        const interimC = Math.max(0, profC) * carry;
+        const interimTotal = interimA + interimB + interimC;
+        const wholeFundProfit = profA + profB + profC;
+        const ceiling = Math.max(0, wholeFundProfit) * carry;
+        const owedBack = interimTotal - ceiling;
+
+        explainer.innerHTML = `The Fund allocates capital into separate deal SPVs. As each one exits, it can make an <strong>interim distribution</strong> using deal-level (American-style) carry math — that's cash-flow convenience, not the final word. The LPA still caps total carry, across the fund's whole life, at what a <strong>European whole-fund calc</strong> would allow. Same three deals as the timeline above.`;
+
+        table.innerHTML = `
+          <tr><td>Deal A interim carry (profit ${fmt(profA,{short:true})} × 20%)</td><td>${fmt(interimA,{short:true})}</td></tr>
+          <tr><td>Deal B interim carry (profit ${fmt(profB,{short:true})} × 20%)</td><td>${fmt(interimB,{short:true})}</td></tr>
+          <tr><td>Deal C interim carry (loss — none paid)</td><td>${fmt(interimC,{short:true})}</td></tr>
+          <tr class="total"><td>Interim carry paid across deals</td><td>${fmt(interimTotal,{short:true})}</td></tr>
+          <tr><td>Fund-level ceiling (whole-fund profit ${fmt(wholeFundProfit,{short:true})} × 20%)</td><td>${fmt(ceiling,{short:true})}</td></tr>
+        `;
+
+        if (owedBack > 0.5) {
+          callout.innerHTML = `<div class="callout"><div class="dot"></div><div><strong>True-up owed:</strong> the GP collected ${fmt(interimTotal,{short:true})} in interim, deal-level carry, but the fund-level ceiling only supports ${fmt(ceiling,{short:true})}. The GP owes back roughly ${fmt(owedBack,{short:true})} at the fund-level reconciliation — exactly the mechanic in the Clawback &amp; True-Up tab, just relabeled as a structural tier instead of a timing issue.</div></div>`;
+        } else {
+          callout.innerHTML = `<div class="callout good"><div class="dot"></div><div>Interim carry paid at the deal level roughly matches the fund-level ceiling — nothing owed back at reconciliation.</div></div>`;
+        }
+      } else {
+        const usLp = {x:24,  y:16,  w:230, h:52, label:'US LPs'};
+        const nusLp= {x:606, y:16,  w:230, h:52, label:'Non-US LPs'};
+        const usF  = {x:24,  y:118, w:230, h:64, label:'Feeder Fund (US)', sub:'no carry calc — pass-through'};
+        const nusF = {x:606, y:118, w:230, h:64, label:'Feeder Fund (Offshore)', sub:'no carry calc — pass-through'};
+        const master = {x:290, y:224, w:280, h:66, label:'Master Fund', sub:'holds portfolio cos — runs the ONE waterfall'};
+
+        let s = defsArrows;
+        s += box(usLp, 'var(--lp-blue)');
+        s += box(nusLp, 'var(--lp-blue)');
+        s += box(usF, 'currentColor');
+        s += box(nusF, 'currentColor');
+        s += box(master, 'var(--gp-gold)');
+
+        s += arrow2(usLp.x+usLp.w/2-22, usLp.y+usLp.h, usF.x+usF.w/2-22, usF.y, 'var(--lp-blue)', 'capital', 0, -28, -4);
+        s += arrow2(usF.x+usF.w/2+22, usF.y, usLp.x+usLp.w/2+22, usLp.y+usLp.h, 'var(--gp-gold)', 'pass-through', 0, 34, 6);
+        s += arrow2(nusLp.x+nusLp.w/2-22, nusLp.y+nusLp.h, nusF.x+nusF.w/2-22, nusF.y, 'var(--lp-blue)', 'capital', 0, -28, -4);
+        s += arrow2(nusF.x+nusF.w/2+22, nusF.y, nusLp.x+nusLp.w/2+22, nusLp.y+nusLp.h, 'var(--gp-gold)', 'pass-through', 0, 40, 6);
+
+        s += arrow2(usF.x+usF.w/2+10, usF.y+usF.h, master.x+40, master.y, 'var(--lp-blue)', 'capital', 0, -40, 4);
+        s += arrow2(master.x+40, master.y, usF.x+usF.w/2+10, usF.y+usF.h, 'var(--gp-gold)', '70% net of carry', 1, 12, -34);
+        s += arrow2(nusF.x+nusF.w/2-10, nusF.y+nusF.h, master.x+master.w-40, master.y, 'var(--lp-blue)', 'capital', 0, 40, 4);
+        s += arrow2(master.x+master.w-40, master.y, nusF.x+nusF.w/2-10, nusF.y+nusF.h, 'var(--gp-gold)', '30% net of carry', 1, -6, -34);
+
+        svg.innerHTML = s;
+
+        const exitProfit = 50_000_000, gpCarry = exitProfit*0.20, lpTranche = exitProfit-gpCarry;
+        const usShare = 0.70, nusShare = 0.30;
+        const usAmt = lpTranche*usShare, nusAmt = lpTranche*nusShare;
+
+        explainer.innerHTML = `LPs commit to a <strong>feeder fund</strong> in their own tax domicile, and each feeder invests essentially all of its capital into one <strong>master fund</strong>. The master is where the portfolio companies actually sit — and where the one real waterfall runs. Feeders are pipes: they split whatever the master sends back, pro-rata to ownership, and hand it straight to their own LPs.`;
+
+        table.innerHTML = `
+          <tr><td>Master Fund exit profit</td><td>${fmt(exitProfit,{short:true})}</td></tr>
+          <tr><td>Carry taken once, at the master (20%)</td><td>${fmt(gpCarry,{short:true})}</td></tr>
+          <tr class="total"><td>LP tranche, net of carry</td><td>${fmt(lpTranche,{short:true})}</td></tr>
+          <tr><td>→ Feeder Fund (US), 70% ownership</td><td>${fmt(usAmt,{short:true})}</td></tr>
+          <tr><td>→ Feeder Fund (Offshore), 30% ownership</td><td>${fmt(nusAmt,{short:true})}</td></tr>
+        `;
+
+        callout.innerHTML = `<div class="callout good"><div class="dot"></div><div>Carry is calculated exactly <strong>once</strong>, at the master. Each feeder just passes its pro-rata share straight through — no second carry layer — though a feeder may still add its own admin or formation expenses on top before it reaches LPs.</div></div>`;
+      }
+    }
+    RENDER.typesTiered = renderTiered;
+    renderTiered();
+  })();
+
+  /* =========================================================
+     TAB 4 — CLAWBACK & TRUE-UP
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-risk');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">Follows directly from an American waterfall</div>
+        <h2>How a true-up catches an overpayment</h2>
+        <p class="lede">Using the same three deals from the previous tab, this is the reconciliation a fund controller actually runs: carry paid so far, vs. carry the whole fund has earned to date.</p>
+      </div>
+
+      <div class="card">
+        <h3>Running true-up after each exit <span class="sub">American waterfall, 20% carry, no pref for clarity</span></h3>
+        <div id="t4-table"></div>
+        <div class="stat-row">
+          <div class="stat gp"><div class="stat-label">Cumulative carry paid</div><div class="stat-value" id="t4-paid"></div></div>
+          <div class="stat"><div class="stat-label">Carry owed on cumulative profit</div><div class="stat-value" id="t4-owed"></div></div>
+          <div class="stat warn"><div class="stat-label">Clawback due from GP</div><div class="stat-value" id="t4-claw"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>Clawback Provision</dt><dd>An LPA clause requiring the GP to return excess carry if, by a given point (often fund-end), it has received more than its agreed percentage of total fund profit.</dd></div>
+          <div class="term"><dt>True-Up</dt><dd>The recalculation performed at each distribution — or at least annually — comparing cumulative carry paid against cumulative carry owed, so a clawback is caught early rather than discovered at wind-down.</dd></div>
+          <div class="term"><dt>Escrow / Interest Reserve</dt><dd>A holdback, often 20–30% of each carry distribution, kept aside specifically to fund a clawback obligation if one materializes — reduces the risk that a GP simply can't repay it later.</dd></div>
+        </dl>
+      </div>
+    `;
+
+    const deals = [
+      { name:'Deal A', year:1, invested:20_000_000, exitValue:60_000_000 },
+      { name:'Deal B', year:3, invested:20_000_000, exitValue:38_000_000 },
+      { name:'Deal C', year:5, invested:20_000_000, exitValue:6_000_000 },
+    ];
+    const carry = 0.20;
+
+    function render(){
+      let cumProfit = 0, cumCarryPaid = 0;
+      const rows = deals.map(d=>{
+        const profit = d.exitValue - d.invested;
+        const carryPaid = Math.max(0, profit) * carry;
+        cumProfit += profit;
+        cumCarryPaid += carryPaid;
+        const owedToDate = Math.max(0, cumProfit) * carry;
+        const gap = cumCarryPaid - owedToDate;
+        return { d, profit, carryPaid, cumProfit, owedToDate, gap };
+      });
+
+      let html = '<div style="overflow-x:auto"><table style="width:100%; border-collapse:collapse; font-size:13px;">';
+      html += '<thead><tr style="text-align:left; color:var(--ink-faint); font-size:11px; text-transform:uppercase; letter-spacing:.04em;">' +
+              '<th style="padding:6px 8px 8px 0;">Exit</th><th style="padding:6px 8px;">Deal profit</th><th style="padding:6px 8px;">Carry paid at exit</th>' +
+              '<th style="padding:6px 8px;">Cumulative profit</th><th style="padding:6px 8px;">Carry owed to date</th><th style="padding:6px 0;">Running gap</th></tr></thead><tbody>';
+      rows.forEach(r=>{
+        const gapColor = r.gap > 0.5 ? 'var(--danger)' : 'var(--good)';
+        html += `<tr style="border-top:1px solid var(--line);">
+          <td class="mono" style="padding:8px 8px 8px 0; font-weight:600;">${r.d.name} <span style="color:var(--ink-faint); font-weight:400;">(Yr ${r.d.year})</span></td>
+          <td class="mono" style="padding:8px;">${r.profit>=0?'+':''}${fmt(r.profit,{short:true})}</td>
+          <td class="mono" style="padding:8px; color:var(--gp-gold-ink);">${fmt(r.carryPaid,{short:true})}</td>
+          <td class="mono" style="padding:8px;">${r.cumProfit>=0?'+':''}${fmt(r.cumProfit,{short:true})}</td>
+          <td class="mono" style="padding:8px;">${fmt(r.owedToDate,{short:true})}</td>
+          <td class="mono" style="padding:8px; color:${gapColor}; font-weight:600;">${r.gap>0?'+':''}${fmt(r.gap,{short:true})}</td>
+        </tr>`;
+      });
+      html += '</tbody></table></div>';
+      $('#t4-table', pane).innerHTML = html;
+
+      const last = rows[rows.length-1];
+      $('#t4-paid', pane).textContent = fmt(cumCarryPaid, {short:true});
+      $('#t4-owed', pane).textContent = fmt(last.owedToDate, {short:true});
+      $('#t4-claw', pane).textContent = last.gap > 0.5 ? fmt(last.gap, {short:true}) : '$0';
+    }
+    RENDER.risk = render;
+    render();
+  })();
+
+  /* =========================================================
+     TAB 5 — FEES & OFFSETS
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-fees');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">Two separate money flows, not one fee "with a discount"</div>
+        <h2>Management fee, and the offset that shrinks it</h2>
+        <p class="lede">Nothing here is charged <em>to</em> the GP. There are two distinct fee streams — one LPs pay directly, one the GP collects from the portfolio companies it controls — and the offset simply nets the second against the first, so LPs aren't effectively charged twice.</p>
+      </div>
+
+      <div class="card">
+        <h3>The mechanism</h3>
+        <div class="tl-wrap">
+          <svg id="t5-diagram" viewBox="0 0 820 320" role="img" aria-label="Diagram showing LPs pay a gross management fee to the GP, while portfolio companies separately pay transaction and monitoring fees to the GP; a percentage of the portfolio company fees is credited against the LP management fee to produce the net fee LPs actually pay." style="width:100%; min-width:600px; height:auto;"></svg>
+        </div>
+        <p class="body-copy" style="margin-top:2px;">
+          The blue path is money LPs are on the hook for directly. The gold path is money the GP collects straight from the portfolio companies — which are themselves LP-funded, so that's LP value leaving through a side door. The dashed gold arrow is the offset: a negotiated percentage of the gold amount is credited against the blue amount, so the GP can't collect both in full.
+        </p>
+      </div>
+
+      <div class="card">
+        <h3>Try it</h3>
+        <div class="grid-2">
+          <div class="field">
+            <label>Committed capital <span class="val mono" id="t5-committed-val"></span></label>
+            <input type="range" id="t5-committed" min="20000000" max="200000000" step="5000000" value="100000000">
+          </div>
+          <div class="field">
+            <label>Annual management fee rate <span class="val mono" id="t5-feerate-val"></span></label>
+            <input type="range" id="t5-feerate" min="0.5" max="2.5" step="0.1" value="2">
+          </div>
+          <div class="field">
+            <label>Fees GP collects from portfolio cos. <span class="val mono" id="t5-pcfees-val"></span></label>
+            <input type="range" id="t5-pcfees" min="0" max="5000000" step="100000" value="1800000">
+          </div>
+          <div class="field">
+            <label>Offset percentage (LPA-negotiated) <span class="val mono" id="t5-offset-val"></span></label>
+            <input type="range" id="t5-offset" min="0" max="100" step="5" value="80">
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat lp"><div class="stat-label">Gross fee LPs would owe</div><div class="stat-value" id="t5-gross"></div></div>
+          <div class="stat gp"><div class="stat-label">Credit from portfolio co. fees</div><div class="stat-value" id="t5-offset-amt"></div></div>
+          <div class="stat lp"><div class="stat-label">Net fee LPs actually pay</div><div class="stat-value" id="t5-net"></div></div>
+        </div>
+        <p class="note" id="t5-explainer" style="border-top:none; margin-top:12px; padding-top:0;"></p>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>Management Fee</dt><dd>An annual fee — typically 1.5–2% of committed or invested capital — LPs pay directly to the manager for running the fund, independent of investment performance or carry.</dd></div>
+          <div class="term"><dt>Portfolio Company Fees</dt><dd>Transaction, monitoring, and director's fees the GP charges the companies the fund owns — not paid by LPs directly, but economically LP value, since LP capital funded those companies.</dd></div>
+          <div class="term"><dt>Fee Offset</dt><dd>The LPA-negotiated percentage (often 50–100%) of portfolio company fees that gets credited against — subtracted from — the management fee LPs owe. It reduces what LPs pay; it does not charge the GP anything.</dd></div>
+        </dl>
+      </div>
+    `;
+    function drawDiagram(){
+      const svg = $('#t5-diagram', pane);
+      const boxA  = {x:40,  y:20,  w:220, h:54,  label:'LPs'};
+      const boxB  = {x:560, y:20,  w:220, h:54,  label:'Portfolio Companies', sub:'(owned by the fund)'};
+      const boxC  = {x:40,  y:130, w:220, h:64,  label:'Gross Management Fee', sub:'owed by LPs'};
+      const boxD  = {x:560, y:130, w:220, h:64,  label:'Fees GP Collects', sub:'transaction, monitoring, director'};
+      const boxE  = {x:300, y:246, w:220, h:56,  label:'Net Fee LPs Actually Pay'};
+
+      const cx = b => b.x + b.w/2;
+      const rect = (b, cls) => `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="none" stroke="${cls}" stroke-width="1.6"/>
+        <text x="${cx(b)}" y="${b.y + (b.sub ? b.h/2 - 3 : b.h/2 + 5)}" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">${b.label}</text>
+        ${b.sub ? `<text x="${cx(b)}" y="${b.y + b.h/2 + 14}" text-anchor="middle" font-size="10.5" fill="currentColor" opacity="0.6">${b.sub}</text>` : ''}`;
+
+      const arrow = (x1,y1,x2,y2,color,label,dashed,labelDx,labelDy) => {
+        const dash = dashed ? ' stroke-dasharray="5,4"' : '';
+        const lbl = label ? `<text x="${(x1+x2)/2 + (labelDx||0)}" y="${(y1+y2)/2 + (labelDy||-6)}" text-anchor="middle" font-size="10.5" fill="${color}" font-weight="600">${label}</text>` : '';
+        return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="1.6"${dash} marker-end="url(#t5arrow-${color==='var(--lp-blue)'?'lp':'gp'})"/>${lbl}`;
+      };
+
+      let s = `
+        <defs>
+          <marker id="t5arrow-lp" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0,0 8,4 0,8" fill="var(--lp-blue)"/></marker>
+          <marker id="t5arrow-gp" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><polygon points="0,0 8,4 0,8" fill="var(--gp-gold)"/></marker>
+        </defs>`;
+      s += rect(boxA, 'var(--lp-blue)');
+      s += rect(boxB, 'var(--gp-gold)');
+      s += rect(boxC, 'var(--lp-blue)');
+      s += rect(boxD, 'var(--gp-gold)');
+      s += `<rect x="${boxE.x}" y="${boxE.y}" width="${boxE.w}" height="${boxE.h}" rx="8" fill="var(--lp-blue-soft)" stroke="var(--lp-blue)" stroke-width="1.8"/>
+            <text x="${cx(boxE)}" y="${boxE.y+boxE.h/2+5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--lp-blue-ink)">${boxE.label}</text>`;
+
+      s += arrow(cx(boxA), boxA.y+boxA.h, cx(boxC), boxC.y, 'var(--lp-blue)', 'pays', 0, 18, -6);
+      s += arrow(cx(boxB), boxB.y+boxB.h, cx(boxD), boxD.y, 'var(--gp-gold)', 'pays', 0, -18, -6);
+      s += arrow(boxC.x+boxC.w/2+30, boxC.y+boxC.h, boxE.x+60, boxE.y, 'var(--lp-blue)', 'gross fee', 0, -34, 6);
+      s += arrow(boxD.x+boxD.w/2-30, boxD.y+boxD.h, boxE.x+boxE.w-60, boxE.y, 'var(--gp-gold)', '− credit (× offset %)', 1, 24, 6);
+
+      svg.innerHTML = s;
+    }
+
+    function render(){
+      const committed = parseFloat($('#t5-committed', pane).value);
+      const feeRate = parseFloat($('#t5-feerate', pane).value)/100;
+      const pcFees = parseFloat($('#t5-pcfees', pane).value);
+      const offsetPct = parseFloat($('#t5-offset', pane).value)/100;
+
+      $('#t5-committed-val', pane).textContent = fmt(committed, {short:true});
+      $('#t5-feerate-val', pane).textContent = pct(feeRate,1);
+      $('#t5-pcfees-val', pane).textContent = fmt(pcFees, {short:true});
+      $('#t5-offset-val', pane).textContent = pct(offsetPct,0);
+
+      const gross = committed * feeRate;
+      const offsetAmt = Math.min(gross, pcFees * offsetPct);
+      const net = gross - offsetAmt;
+
+      $('#t5-gross', pane).textContent = fmt(gross, {short:true});
+      $('#t5-offset-amt', pane).textContent = '−' + fmt(offsetAmt, {short:true});
+      $('#t5-net', pane).textContent = fmt(net, {short:true});
+
+      $('#t5-explainer', pane).innerHTML = `LPs would owe <strong>${fmt(gross,{short:true})}</strong> in management fees on their own. But the GP already collected <strong>${fmt(pcFees,{short:true})}</strong> directly from the portfolio companies, and ${pct(offsetPct,0)} of that — <strong>${fmt(offsetAmt,{short:true})}</strong> — is credited against what LPs owe. Nobody billed the GP; LPs' own bill just got smaller because the GP had already been paid elsewhere from LP-funded assets.`;
+
+      drawDiagram();
+    }
+    $$('input', pane).forEach(i=>i.addEventListener('input', render));
+    RENDER.fees = render;
+    render();
+  })();
+
+  /* =========================================================
+     TAB 6 — IRR: GROSS vs NET
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-returns');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">What actually gets reported to LPs</div>
+        <h2>Gross IRR vs. the number LPs actually earn</h2>
+        <p class="lede">IRR is the annualized rate that makes the fund's cash outflows and inflows balance. "Gross" ignores fees and carry — LPs never see gross. Adjust the exit multiple and holding period to see the fee-and-carry drag.</p>
+      </div>
+
+      <div class="card">
+        <div class="grid-2">
+          <div class="field">
+            <label>Capital called at Year 0 <span class="val mono" id="t6-called-val"></span></label>
+            <input type="range" id="t6-called" min="20000000" max="150000000" step="5000000" value="100000000">
+          </div>
+          <div class="field">
+            <label>Gross multiple on exit <span class="val mono" id="t6-multiple-val"></span></label>
+            <input type="range" id="t6-multiple" min="1.0" max="3.0" step="0.05" value="1.8">
+          </div>
+          <div class="field">
+            <label>Holding period <span class="val mono" id="t6-years-val"></span></label>
+            <input type="range" id="t6-years" min="2" max="10" step="1" value="5">
+          </div>
+          <div class="field">
+            <label>Fees + carry drag on proceeds <span class="val mono" id="t6-drag-val"></span></label>
+            <input type="range" id="t6-drag" min="5" max="25" step="1" value="14">
+          </div>
+        </div>
+        <div class="stat-row">
+          <div class="stat"><div class="stat-label">Gross IRR</div><div class="stat-value" id="t6-gross-irr"></div></div>
+          <div class="stat lp"><div class="stat-label">Net IRR to LPs</div><div class="stat-value" id="t6-net-irr"></div></div>
+          <div class="stat gp"><div class="stat-label">Spread (fees + carry)</div><div class="stat-value" id="t6-spread"></div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>The formulas</h3>
+        <p class="body-copy" style="margin-bottom:2px;">Gross and Net IRR are <strong>the same formula</strong> — the only thing that changes is which cash flows you feed it. Here's the general version, then the simplified version this tool actually computes.</p>
+
+        <div class="formula-block">
+          <div class="formula-label">General IRR &mdash; any real fund, any number of calls and distributions</div>
+          <div class="eq">Find r such that:&nbsp; &Sigma;<sub>t=0</sub><sup>n</sup>&nbsp; CF<sub>t</sub> &divide; (1 + r)<sup>t</sup>&nbsp; = 0</div>
+          <div class="eq-vars">
+            <b>CF₀</b> = the first capital call, always negative (cash out) &nbsp;&middot;&nbsp;
+            <b>CF₁…CFₙ</b> = every later call (negative) or distribution (positive), on the actual date it happened &nbsp;&middot;&nbsp;
+            <b>t</b> = time in years from CF₀ &nbsp;&middot;&nbsp;
+            <b>r</b> = the IRR &mdash; solved for, not calculated directly, because it sits inside the exponent. Real funds solve this iteratively over an irregular, multi-year series of calls and distributions.
+          </div>
+        </div>
+
+        <div class="formula-block">
+          <div class="formula-label">Simplified case this tool uses &mdash; one call, one exit</div>
+          <div class="eq">r&nbsp; =&nbsp; (X &divide; C)<sup>(1/n)</sup>&nbsp; &minus; 1</div>
+          <div class="eq-vars">
+            <b>C</b> = capital called at Year 0 &nbsp;&middot;&nbsp;
+            <b>X</b> = proceeds received at Year n &nbsp;&middot;&nbsp;
+            <b>n</b> = holding period in years. With only two cash flows, the general formula collapses into this closed form &mdash; no iteration needed.
+          </div>
+        </div>
+
+        <div class="formula-block">
+          <div class="formula-label">Gross IRR &mdash; same formula, fund-level cash flows</div>
+          <div class="eq">r<sub>gross</sub>&nbsp; =&nbsp; (Gross Exit Proceeds &divide; Capital Called)<sup>(1/n)</sup>&nbsp; &minus; 1</div>
+          <div class="eq-vars">Uses the full sale price the portfolio companies fetched &mdash; before a single dollar of management fee or carried interest is deducted. This is what the deals themselves returned, not what any investor received.</div>
+        </div>
+
+        <div class="formula-block">
+          <div class="formula-label">Net IRR &mdash; same formula, LP-level cash flows</div>
+          <div class="eq">r<sub>net</sub>&nbsp; =&nbsp; (Net Proceeds to LPs &divide; Capital Called)<sup>(1/n)</sup>&nbsp; &minus; 1</div>
+          <div class="eq-vars">
+            where <b>Net Proceeds to LPs</b> = C + (Gross Exit &minus; C) &times; (1 &minus; fee/carry drag). Same capital called, same holding period &mdash; the only thing that changed is the number on top, because management fees and carry came out of it first. This is the number LPs actually see in their reporting.
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>IRR (Internal Rate of Return)</dt><dd>The annualized rate of return that equates the present value of capital calls (outflows) to distributions (inflows) — the standard yardstick for whether a preferred return hurdle has been met.</dd></div>
+          <div class="term"><dt>Gross IRR</dt><dd>Fund-level return before any management fees or carried interest are deducted — a measure of the deals themselves, not what any investor receives.</dd></div>
+          <div class="term"><dt>Net IRR</dt><dd>What LPs actually earn after management fees and carry — the number that appears in investor reporting and is used to judge a fund's real performance.</dd></div>
+        </dl>
+        <p class="note">Simplified to a single call and single exit for clarity. Real fund IRR is computed on the full, irregular series of every capital call and distribution across the fund's life.</p>
+      </div>
+    `;
+
+    function irr(cashflows){
+      // bisection between -99% and 100%
+      let lo = -0.99, hi = 3.0;
+      const npv = (r) => cashflows.reduce((acc,cf,i)=> acc + cf/Math.pow(1+r,i), 0);
+      let loV = npv(lo), hiV = npv(hi);
+      if (loV*hiV > 0) return null;
+      for (let iter=0; iter<80; iter++){
+        const mid = (lo+hi)/2;
+        const midV = npv(mid);
+        if (Math.abs(midV) < 1) return mid;
+        if ((loV<0) === (midV<0)) { lo = mid; loV = midV; } else { hi = mid; }
+      }
+      return (lo+hi)/2;
+    }
+
+    function render(){
+      const called = parseFloat($('#t6-called', pane).value);
+      const multiple = parseFloat($('#t6-multiple', pane).value);
+      const years = parseInt($('#t6-years', pane).value, 10);
+      const drag = parseFloat($('#t6-drag', pane).value)/100;
+
+      $('#t6-called-val', pane).textContent = fmt(called, {short:true});
+      $('#t6-multiple-val', pane).textContent = multiple.toFixed(2) + '×';
+      $('#t6-years-val', pane).textContent = years + ' yrs';
+      $('#t6-drag-val', pane).textContent = pct(drag, 0);
+
+      const grossExit = called * multiple;
+      const netExit = called + (grossExit - called) * (1 - drag);
+
+      const grossCF = new Array(years+1).fill(0); grossCF[0] = -called; grossCF[years] = grossExit;
+      const netCF = new Array(years+1).fill(0); netCF[0] = -called; netCF[years] = netExit;
+
+      const gIRR = irr(grossCF);
+      const nIRR = irr(netCF);
+
+      $('#t6-gross-irr', pane).textContent = gIRR!==null ? pct(gIRR,1) : '—';
+      $('#t6-net-irr', pane).textContent = nIRR!==null ? pct(nIRR,1) : '—';
+      $('#t6-spread', pane).textContent = (gIRR!==null && nIRR!==null) ? pct(gIRR-nIRR,1) : '—';
+    }
+    $$('input', pane).forEach(i=>i.addEventListener('input', render));
+    RENDER.returns = render;
+    render();
+  })();
+
+  /* =========================================================
+     TAB 7 — NOTICES & THE LPA
+  ========================================================= */
+  (function(){
+    const pane = $('#pane-notices');
+    pane.innerHTML = `
+      <div class="pane-head">
+        <div class="eyebrow">Where all of this is actually written down</div>
+        <h2>Notices, equalization, and the governing document</h2>
+        <p class="lede">Every mechanic on the previous six tabs is only real because it's written into the fund's Limited Partnership Agreement. This tab covers how it reaches LPs in practice.</p>
+      </div>
+
+      <div class="card">
+        <h3>Equalization for a late-closing LP</h3>
+        <div class="toggle-row" role="group" aria-label="Closing scenario" id="t7-toggle">
+          <button type="button" data-mode="ontime" aria-pressed="true">LP closes at inception</button>
+          <button type="button" data-mode="late" aria-pressed="false">LP closes 1 year late</button>
+        </div>
+        <div class="stat-row" style="margin-top:14px;">
+          <div class="stat"><div class="stat-label">Capital already called before this LP joined</div><div class="stat-value" id="t7-prior"></div></div>
+          <div class="stat gp"><div class="stat-label">Equalization interest owed</div><div class="stat-value" id="t7-interest"></div></div>
+          <div class="stat lp"><div class="stat-label">Total due at first call</div><div class="stat-value" id="t7-total"></div></div>
+        </div>
+        <p class="body-copy" style="margin-top:12px;">A late-closing LP doesn't just fund its share of new calls — it also pays in the capital it "missed," plus an equalization interest charge, so early and late investors end up on equal footing rather than the latecomer getting a free ride on capital already at work.</p>
+      </div>
+
+      <div class="card">
+        <h3>What's actually on the notices</h3>
+        <div class="grid-2">
+          <div>
+            <h3 style="font-size:13.5px; color:var(--lp-blue-ink)">Capital Call Notice</h3>
+            <dl class="termset">
+              <div class="term"><dt>Amount due</dt><dd>This LP's pro-rata share of the call, by commitment %.</dd></div>
+              <div class="term"><dt>Purpose</dt><dd>New investment, follow-on, fees, or expenses being funded.</dd></div>
+              <div class="term"><dt>Due date</dt><dd>Typically 10 business days from notice per the LPA.</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h3 style="font-size:13.5px; color:var(--gp-gold-ink)">Distribution Notice</h3>
+            <dl class="termset">
+              <div class="term"><dt>Amount</dt><dd>This LP's pro-rata share of the distribution.</dd></div>
+              <div class="term"><dt>Characterization</dt><dd>Split between return of capital, gain, and income — matters for the LP's own tax reporting.</dd></div>
+              <div class="term"><dt>Recallable?</dt><dd>Flags whether this amount is subject to the fund's recycling provision.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Terms in this section</h3>
+        <dl class="termset">
+          <div class="term"><dt>Capital Call Notice</dt><dd>Formal notice requesting an LP fund a portion of its committed capital, with an amount, purpose, and due date.</dd></div>
+          <div class="term"><dt>Distribution Notice</dt><dd>Formal notice detailing an upcoming distribution's amount and its character — return of capital, gain, or income.</dd></div>
+          <div class="term"><dt>Recycling / Recallable Capital</dt><dd>A provision letting the fund recall previously distributed capital (usually return-of-capital only) and redeploy it, effectively extending the pool of investable capital.</dd></div>
+          <div class="term"><dt>Equalization</dt><dd>A mechanism charging LPs who close after the fund's initial closing an interest cost, so they're treated fairly relative to LPs whose capital has already been at work.</dd></div>
+          <div class="term"><dt>LPA (Limited Partnership Agreement)</dt><dd>The governing document defining a fund's hurdle rate, catch-up %, carry %, and every other waterfall provision. Terms vary fund to fund — when in doubt, the answer is "check the LPA," not "assume the standard."</dd></div>
+        </dl>
+      </div>
+
+      <div class="card">
+        <h3>Flip through sample documents <span class="sub">fictional fund, simplified — for study only</span></h3>
+        <div class="doc-viewer">
+          <div class="doc-nav-top">
+            <button type="button" class="doc-nav-btn" id="t7-doc-prev" aria-label="Previous document">&#8249;</button>
+            <div class="doc-tabs" id="t7-doc-tabs"></div>
+            <button type="button" class="doc-nav-btn" id="t7-doc-next" aria-label="Next document">&#8250;</button>
+          </div>
+          <div class="doc-stage" id="t7-doc-stage"></div>
+        </div>
+      </div>
+    `;
+    let mode = 'ontime';
+    $$('#t7-toggle button', pane).forEach(b=>{
+      b.addEventListener('click', ()=>{
+        mode = b.dataset.mode;
+        $$('#t7-toggle button', pane).forEach(x=>x.setAttribute('aria-pressed', x===b?'true':'false'));
+        render();
+      });
+    });
+    function render(){
+      const priorCalls = mode==='late' ? 15_000_000 : 0;
+      const interestRate = 0.08;
+      const interest = mode==='late' ? priorCalls * interestRate : 0;
+      $('#t7-prior', pane).textContent = fmt(priorCalls, {short:true});
+      $('#t7-interest', pane).textContent = fmt(interest, {short:true});
+      $('#t7-total', pane).textContent = fmt(priorCalls + interest, {short:true});
+    }
+    RENDER.notices = render;
+    render();
+
+    /* ---- sample document flipper ---- */
+    function renderCallNotice(){
+      return `
+        <div class="doc-page">
+          <span class="doc-badge">Sample &middot; Illustrative</span>
+          <div class="doc-letterhead-name">Meridian Capital Partners III, L.P.</div>
+          <div class="doc-letterhead-sub">c/o Meridian Capital Management, LLC &middot; New York, NY (fictional fund)</div>
+          <div class="doc-title">Capital Call Notice No. 4</div>
+          <div class="doc-meta">
+            <span><strong>To:</strong> Sample Institutional LP</span>
+            <span><strong>Date:</strong> March 14, 2026</span>
+          </div>
+          <div class="doc-meta">
+            <span><strong>Commitment:</strong> $10,000,000 (2.00% of Fund)</span>
+            <span><strong>Due:</strong> March 28, 2026</span>
+          </div>
+          <p class="doc-body-text">Pursuant to Section 3.2 of the Limited Partnership Agreement, you are hereby notified of a capital call in the amount set forth below.</p>
+          <table class="doc-table">
+            <tr><td>New investment &mdash; Project Anchor</td><td>$380,000</td></tr>
+            <tr><td>Management fee &mdash; Q1 2026</td><td>$50,000</td></tr>
+            <tr><td>Fund expenses</td><td>$8,000</td></tr>
+            <tr class="total"><td>Total amount due</td><td>$438,000</td></tr>
+          </table>
+          <div class="doc-foot">Cumulative capital called to date (after this call): $6,240,000 of $10,000,000 committed (62.4%). Wire instructions on file &mdash; contact Fund Administration with questions.</div>
+        </div>`;
+    }
+    function renderDistNotice(){
+      return `
+        <div class="doc-page">
+          <span class="doc-badge">Sample &middot; Illustrative</span>
+          <div class="doc-letterhead-name">Meridian Capital Partners III, L.P.</div>
+          <div class="doc-letterhead-sub">c/o Meridian Capital Management, LLC &middot; New York, NY (fictional fund)</div>
+          <div class="doc-title">Distribution Notice No. 2</div>
+          <div class="doc-meta">
+            <span><strong>To:</strong> Sample Institutional LP</span>
+            <span><strong>Date:</strong> September 2, 2026</span>
+          </div>
+          <div class="doc-meta">
+            <span><strong>Source:</strong> Partial realization &mdash; Project Halyard</span>
+            <span><strong>Payment date:</strong> September 9, 2026</span>
+          </div>
+          <p class="doc-body-text">The Partnership is pleased to notify you of a distribution resulting from the partial realization of the above investment.</p>
+          <table class="doc-table">
+            <tr><td>Return of capital</td><td>$210,000</td></tr>
+            <tr><td>Capital gain</td><td>$340,000</td></tr>
+            <tr class="total"><td>Gross distribution</td><td>$550,000</td></tr>
+          </table>
+          <div class="doc-foot">This distribution is <strong style="color:var(--ink)">not</strong> subject to the Fund's recycling provision under Section 3.5 and will not be added back to available commitments.</div>
+        </div>`;
+    }
+    function renderLpaWaterfall(){
+      return `
+        <div class="doc-page">
+          <span class="doc-badge">Sample &middot; Illustrative</span>
+          <div class="doc-letterhead-sub" style="clear:none;">Limited Partnership Agreement &mdash; Excerpt (fictional fund)</div>
+          <div class="doc-legal-section" style="margin-top:16px;">Article VI &mdash; Distributions</div>
+          <div class="doc-title" style="margin-top:2px;">Section 6.2 &mdash; Distributions of Net Proceeds</div>
+          <div class="doc-legal-body">
+            <p>Except as otherwise provided herein, Net Proceeds available for distribution shall be distributed to the Partners in the following order of priority:</p>
+            <p>(a) <em>First</em>, 100% to the Limited Partners, pro rata, until each Limited Partner has received cumulative distributions equal to its aggregate Capital Contributions;</p>
+            <p>(b) <em>Second</em>, 100% to the Limited Partners, pro rata, until each has received the Preferred Return, being an 8% annually compounded return on such Limited Partner's Capital Contributions;</p>
+            <p>(c) <em>Third</em>, 100% to the General Partner until the General Partner has received 20% of the aggregate amounts distributed under clauses (b) and (c) (the &ldquo;GP Catch-Up&rdquo;);</p>
+            <p>(d) <em>Thereafter</em>, 80% to the Limited Partners and 20% to the General Partner.</p>
+          </div>
+          <div class="doc-tie-back">This is the exact structure modeled in Section 2 &mdash; The Waterfall Tiers, with the same 8% hurdle, 100% catch-up, and 20% carry.</div>
+        </div>`;
+    }
+    function renderLpaOffset(){
+      return `
+        <div class="doc-page">
+          <span class="doc-badge">Sample &middot; Illustrative</span>
+          <div class="doc-letterhead-sub" style="clear:none;">Limited Partnership Agreement &mdash; Excerpt (fictional fund)</div>
+          <div class="doc-legal-section" style="margin-top:16px;">Article IV &mdash; Fees and Expenses</div>
+          <div class="doc-title" style="margin-top:2px;">Section 4.3 &mdash; Offset Against Management Fee</div>
+          <div class="doc-legal-body">
+            <p>The Management Fee payable by the Partnership for any period shall be reduced, but not below zero, by an amount equal to eighty percent (80%) of any Transaction Fees, Monitoring Fees, or Director&rsquo;s Fees received by the General Partner or its Affiliates from any Portfolio Company during such period.</p>
+            <p>Any such reduction shall be applied against the installment of the Management Fee payable for the period in which the underlying fee was received, or the immediately following period if such amount exceeds the Management Fee then due.</p>
+          </div>
+          <div class="doc-tie-back">This is the offset modeled in Section 5 &mdash; Fees &amp; Offsets, at the same 80% rate.</div>
+        </div>`;
+    }
+
+    const DOCS = [
+      { label:'Call Notice', render: renderCallNotice },
+      { label:'Distribution Notice', render: renderDistNotice },
+      { label:'LPA §6.2', render: renderLpaWaterfall },
+      { label:'LPA §4.3', render: renderLpaOffset },
+    ];
+    let docIndex = 0;
+    const docTabsEl = $('#t7-doc-tabs', pane);
+    DOCS.forEach((d,i)=>{
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'doc-tab-btn';
+      b.textContent = d.label;
+      b.setAttribute('aria-current', i===0 ? 'true':'false');
+      b.addEventListener('click', ()=> showDoc(i));
+      docTabsEl.appendChild(b);
+    });
+    function showDoc(i){
+      docIndex = (i + DOCS.length) % DOCS.length;
+      $$('.doc-tab-btn', pane).forEach((b,bi)=> b.setAttribute('aria-current', bi===docIndex ? 'true':'false'));
+      $('#t7-doc-stage', pane).innerHTML = DOCS[docIndex].render();
+    }
+    $('#t7-doc-prev', pane).addEventListener('click', ()=> showDoc(docIndex-1));
+    $('#t7-doc-next', pane).addEventListener('click', ()=> showDoc(docIndex+1));
+    showDoc(0);
+  })();
+
+})();
+</script>
+
+</body></html>

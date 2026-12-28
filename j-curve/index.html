@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PE Portfolio Construction & J-Curve Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f5f3;--fg:#1a1a1a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#f5f5f3;--fg:#1a1a1a;}}
+:root[data-theme="dark"]{--bg:#f5f5f3;--fg:#1a1a1a;}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+*,*::before,*::after{box-sizing:inherit;}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #1f6f5c;outline-offset:2px;}
+@media (max-width: 820px){ .grid{grid-template-columns:1fr !important;} .metrics{grid-template-columns:repeat(3,1fr) !important;} }
+#loading{padding:40px;text-align:center;color:#888;font-size:14px;}
+</style>
+</head><body>
+<div id="root"><div id="loading">Loading the J-curve builder…</div></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/recharts@2.15.4/umd/Recharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js"></script>
+<script src="model.js"></script>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo } = React;
+const { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, ResponsiveContainer } = Recharts;
+
+const fmtPct = (v) => `${(v * 100).toFixed(0)}%`;
+const fmtMoic = (v) => `${v.toFixed(2)}x`;
+const fmtM = (v) => `${v < 0 ? "-" : ""}$${Math.abs(v).toFixed(0)}M`;
+const fmtIrr = (v) => (v == null || !isFinite(v)) ? "—" : `${(v * 100).toFixed(1)}%`;
+
+function PEJCurveTool() {
+  const [selected, setSelected] = useState({}); // key -> {weight, vintage}
+  const [scenario, setScenario] = useState("base");
+  const [view, setView] = useState("net");
+  const [constraints, setConstraints] = useState({ maxSingleStrategy: 40, maxSingleCompany: 20 });
+  const [saved, setSaved] = useState([]); // [{id, name, netByYear, metrics}]
+
+  function toggle(strat, company) {
+    const k = `${strat}::${company}`;
+    setSelected((p) => {
+      const n = { ...p };
+      if (n[k]) delete n[k]; else n[k] = { weight: 10, vintage: 0 };
+      return n;
+    });
+  }
+  function update(strat, company, field, val) {
+    const k = `${strat}::${company}`;
+    setSelected((p) => ({ ...p, [k]: { ...p[k], [field]: field === "weight" ? Math.max(0, Number(val) || 0) : Number(val) } }));
+  }
+
+  const chosen = Object.entries(selected).map(([k, v]) => {
+    const [strat, company] = k.split("::");
+    return { key: k, strat, company, weight: v.weight, vintage: v.vintage };
+  });
+  const totalCommit = chosen.reduce((a, c) => a + c.weight, 0);
+
+  const stratCurves = useMemo(() => {
+    const m = {};
+    for (const k of KEYS) m[k] = buildStrategyCurves(STRATEGIES[k], scenario);
+    return m;
+  }, [scenario]);
+
+  const activeStrats = [...new Set(chosen.map((c) => c.strat))];
+
+  // Aggregate cumulative curves across calendar years with vintage offsets
+  const chartData = useMemo(() => {
+    const rows = [];
+    for (let y = 0; y <= HORIZON; y++) {
+      const row = { year: y };
+      let called = 0, dist = 0, nav = 0, net = 0;
+      const perStrat = {};
+      for (const c of chosen) {
+        const t = y - c.vintage;
+        if (t < 0 || t > HORIZON) continue;
+        const cur = stratCurves[c.strat];
+        const cc = c.weight * cur.called[t];
+        const cd = c.weight * cur.dist[t];
+        const cn = c.weight * cur.nav[t];
+        const cnet = cd + cn - cc;
+        called += cc; dist += cd; nav += cn; net += cnet;
+        perStrat[c.strat] = (perStrat[c.strat] || 0) + cnet;
+      }
+      row.calledPos = called; row.dist = dist; row.nav = nav; row.net = net;
+      Object.assign(row, perStrat);
+      rows.push(row);
+    }
+    return rows;
+  }, [selected, scenario]);
+
+  // Annual (period) cash flows for the liquidity view
+  const cashFlowData = useMemo(() => {
+    const rows = [];
+    for (let y = 0; y <= HORIZON; y++) {
+      let calls = 0, distros = 0;
+      for (const c of chosen) {
+        const t = y - c.vintage;
+        if (t < 1 || t > HORIZON) continue;
+        const cur = stratCurves[c.strat];
+        calls += c.weight * (cur.called[t] - cur.called[t - 1]);
+        distros += c.weight * (cur.dist[t] - cur.dist[t - 1]);
+      }
+      rows.push({ year: y, calls: -calls, distros, netFlow: distros - calls });
+    }
+    return rows;
+  }, [selected, scenario]);
+
+  const metrics = useMemo(() => {
+    if (!chosen.length) return null;
+    const last = chartData[chartData.length - 1];
+    const tvpi = totalCommit ? (last.dist + last.nav) / totalCommit : 0;
+    const dpi = totalCommit ? last.dist / totalCommit : 0;
+    const rvpi = totalCommit ? last.nav / totalCommit : 0;
+
+    let trough = 0, troughYr = 0;
+    chartData.forEach((r) => { if (r.net < trough) { trough = r.net; troughYr = r.year; } });
+    let be = null;
+    for (let i = 1; i < chartData.length; i++) {
+      if (chartData[i - 1].net < 0 && chartData[i].net >= 0) {
+        const a = chartData[i - 1].net, b = chartData[i].net;
+        be = (i - 1) + (0 - a) / (b - a); break;
+      }
+    }
+
+    // mitigation: trough of illiquid sleeve alone vs whole portfolio
+    let troughAll = 0, troughIll = 0;
+    for (let y = 0; y <= HORIZON; y++) {
+      let netAll = 0, netIll = 0;
+      for (const c of chosen) {
+        const t = y - c.vintage; if (t < 0 || t > HORIZON) continue;
+        const cur = stratCurves[c.strat];
+        const cnet = c.weight * (cur.dist[t] + cur.nav[t] - cur.called[t]);
+        netAll += cnet;
+        if (ILLIQUID.has(c.strat)) netIll += cnet;
+      }
+      if (netAll < troughAll) troughAll = netAll;
+      if (netIll < troughIll) troughIll = netIll;
+    }
+    const commitIll = chosen.filter((c) => ILLIQUID.has(c.strat)).reduce((a, c) => a + c.weight, 0);
+    const ddAll = totalCommit ? troughAll / totalCommit : 0;
+    const ddIll = commitIll ? troughIll / commitIll : 0;
+
+    // IRR: build annual net cash-flow stream (distributions - calls), then fold the
+    // remaining terminal NAV into the final year as a liquidating distribution so IRR
+    // reflects total value (realized + unrealized), consistent with TVPI.
+    const flows = cashFlowData.map((r) => r.netFlow);
+    if (flows.length) flows[flows.length - 1] += last.nav;
+    const irr = computeIRR(flows);
+
+    return {
+      tvpi, dpi, rvpi, irr, trough, troughYr, breakeven: be,
+      maxDDpct: totalCommit ? trough / totalCommit : 0,
+      ddAll, ddIll, hasLiquidSleeve: commitIll > 0 && commitIll < totalCommit,
+    };
+  }, [chartData, cashFlowData, totalCommit, scenario]);
+
+  const violations = useMemo(() => {
+    if (!totalCommit) return [];
+    const v = [];
+    const byStrat = {};
+    chosen.forEach((c) => { byStrat[c.strat] = (byStrat[c.strat] || 0) + c.weight; });
+    Object.entries(byStrat).forEach(([s, w]) => {
+      const pct = (w / totalCommit) * 100;
+      if (pct > constraints.maxSingleStrategy) v.push(`${STRATEGIES[s].short} is ${pct.toFixed(0)}% of the book (limit ${constraints.maxSingleStrategy}%)`);
+    });
+    chosen.forEach((c) => {
+      const pct = (c.weight / totalCommit) * 100;
+      if (pct > constraints.maxSingleCompany) v.push(`${c.company} is ${pct.toFixed(0)}% of the book (limit ${constraints.maxSingleCompany}%)`);
+    });
+    return v;
+  }, [selected, constraints, totalCommit]);
+
+  // Save the current portfolio's net-cash curve + headline metrics as a labeled snapshot.
+  function savePortfolio() {
+    if (!chosen.length || !metrics) return;
+    const netByYear = chartData.map((r) => r.net);
+    const name = `Portfolio ${String.fromCharCode(65 + saved.length)}`; // A, B, C...
+    setSaved((prev) => [...prev, {
+      id: Date.now(), name,
+      netByYear,
+      metrics: { irr: metrics.irr, tvpi: metrics.tvpi, dpi: metrics.dpi, maxDDpct: metrics.maxDDpct, breakeven: metrics.breakeven },
+      commit: totalCommit, scenario,
+    }].slice(-3)); // keep last 3
+  }
+  function clearSaved() { setSaved([]); }
+
+  // Export the CURRENT portfolio to a multi-sheet .xlsx workbook (client-side via SheetJS).
+  function exportToExcel() {
+    if (!chosen.length || !metrics) return;
+    const wb = XLSX.utils.book_new();
+    const scenLabel = SCENARIOS[scenario].label;
+
+    // --- Sheet 1: Holdings ---
+    const holdingsRows = chosen.map((c) => ({
+      Strategy: STRATEGIES[c.strat].label,
+      Company: c.company,
+      "Commitment ($M)": c.weight,
+      "% of Book": totalCommit ? +((c.weight / totalCommit) * 100).toFixed(1) : 0,
+      "Vintage Year": c.vintage,
+      "Strategy Terminal MOIC (x)": STRATEGIES[c.strat].terminalMOIC,
+    }));
+    holdingsRows.push({});
+    holdingsRows.push({ Strategy: "TOTAL", Company: "", "Commitment ($M)": totalCommit, "% of Book": 100 });
+    const wsHoldings = XLSX.utils.json_to_sheet(holdingsRows);
+    wsHoldings["!cols"] = [{ wch: 22 }, { wch: 30 }, { wch: 16 }, { wch: 11 }, { wch: 13 }, { wch: 24 }];
+    XLSX.utils.book_append_sheet(wb, wsHoldings, "Holdings");
+
+    // --- Sheet 2: Cumulative curves by year (called / dist / NAV / net) ---
+    const curveRows = chartData.map((r) => ({
+      Year: r.year,
+      "Cumulative Called ($M)": +r.calledPos.toFixed(2),
+      "Cumulative Distributions ($M)": +r.dist.toFixed(2),
+      "NAV ($M)": +r.nav.toFixed(2),
+      "Net Cash ($M)": +r.net.toFixed(2),
+      "DPI (x)": totalCommit ? +(r.dist / totalCommit).toFixed(3) : 0,
+      "TVPI (x)": totalCommit ? +((r.dist + r.nav) / totalCommit).toFixed(3) : 0,
+    }));
+    const wsCurves = XLSX.utils.json_to_sheet(curveRows);
+    wsCurves["!cols"] = [{ wch: 6 }, { wch: 20 }, { wch: 26 }, { wch: 12 }, { wch: 15 }, { wch: 9 }, { wch: 9 }];
+    XLSX.utils.book_append_sheet(wb, wsCurves, "J-Curve by Year");
+
+    // --- Sheet 3: Annual cash flows ---
+    const cfRows = cashFlowData.map((r) => ({
+      Year: r.year,
+      "Capital Calls ($M)": +r.calls.toFixed(2),
+      "Distributions ($M)": +r.distros.toFixed(2),
+      "Net Flow ($M)": +r.netFlow.toFixed(2),
+    }));
+    const wsCF = XLSX.utils.json_to_sheet(cfRows);
+    wsCF["!cols"] = [{ wch: 6 }, { wch: 18 }, { wch: 18 }, { wch: 14 }];
+    XLSX.utils.book_append_sheet(wb, wsCF, "Annual Cash Flows");
+
+    // --- Sheet 4: Metrics summary ---
+    const metricRows = [
+      { Metric: "Scenario", Value: scenLabel },
+      { Metric: "Total Committed ($M)", Value: totalCommit },
+      { Metric: "Net IRR (%)", Value: metrics.irr != null ? +(metrics.irr * 100).toFixed(1) : "n/a" },
+      { Metric: "TVPI (x)", Value: +metrics.tvpi.toFixed(2) },
+      { Metric: "DPI (x)", Value: +metrics.dpi.toFixed(2) },
+      { Metric: "RVPI (x)", Value: +metrics.rvpi.toFixed(2) },
+      { Metric: "Max Drawdown ($M)", Value: +metrics.trough.toFixed(1) },
+      { Metric: "Max Drawdown (% of committed)", Value: +(metrics.maxDDpct * 100).toFixed(1) },
+      { Metric: "Trough Year", Value: metrics.troughYr },
+      { Metric: "Breakeven (year)", Value: metrics.breakeven ? +metrics.breakeven.toFixed(1) : "not reached" },
+      {},
+      { Metric: "Note", Value: "Illustrative model. IRR folds terminal NAV into the final year as a liquidating distribution. Strategy MOICs are illustrative assumptions, not benchmark-calibrated." },
+    ];
+    const wsMetrics = XLSX.utils.json_to_sheet(metricRows);
+    wsMetrics["!cols"] = [{ wch: 30 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, wsMetrics, "Metrics Summary");
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    const filename = `PE-Portfolio-${scenLabel}-${stamp}.xlsx`;
+    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  // Overlay dataset: current "live" net curve + each saved curve, aligned by year.
+  const compareData = useMemo(() => {
+    const rows = [];
+    for (let y = 0; y <= HORIZON; y++) {
+      const row = { year: y };
+      if (chosen.length) row.live = chartData[y]?.net ?? null;
+      saved.forEach((p, i) => { row[`p${i}`] = p.netByYear[y] ?? null; });
+      rows.push(row);
+    }
+    return rows;
+  }, [chartData, saved, selected]);
+
+  const COMPARE_COLORS = ["#2d7dd2", "#e07a2f", "#9b5de5"];
+
+  const S = STRATEGIES;
+
+  return (
+    <div style={st.app}>
+      <header style={st.header}>
+        <div>
+          <h1 style={st.h1}>PE Portfolio Construction & J-Curve Builder</h1>
+          <p style={st.sub}>Blend strategies, stagger vintages, and pressure-test the program's cash-flow shape.</p>
+        </div>
+        <div style={st.scenarioBox}>
+          {Object.entries(SCENARIOS).map(([k, s]) => (
+            <button key={k} onClick={() => setScenario(k)} style={{ ...st.scBtn, ...(scenario === k ? st.scBtnOn : {}) }}>{s.label}</button>
+          ))}
+        </div>
+      </header>
+
+      <div className="grid" style={st.grid}>
+        {/* LEFT */}
+        <section style={st.panel}>
+          <div style={st.panelHead}>Strategies & companies</div>
+          <div style={st.stratList}>
+            {KEYS.map((k) => {
+              const s = S[k];
+              return (
+                <div key={k} style={st.stratBlock}>
+                  <div style={{ ...st.stratName, borderLeft: `4px solid ${s.accent}` }}>
+                    <span>{s.label}</span><span style={st.stratMeta}>{fmtMoic(s.terminalMOIC)}</span>
+                  </div>
+                  {s.companies.map((co) => {
+                    const key = `${k}::${co}`;
+                    const on = !!selected[key];
+                    return (
+                      <div key={co} style={st.coWrap}>
+                        <label style={st.coLabel}>
+                          <input type="checkbox" checked={on} onChange={() => toggle(k, co)} />
+                          <span style={{ opacity: on ? 1 : 0.65, fontSize: 12.5 }}>{co}</span>
+                        </label>
+                        {on && (
+                          <div style={st.controls}>
+                            <div style={st.ctrl}><span style={st.ctrlLbl}>$M</span>
+                              <input type="number" min="0" value={selected[key].weight} onChange={(e) => update(k, co, "weight", e.target.value)} style={st.numIn} />
+                            </div>
+                            <div style={st.ctrl}><span style={st.ctrlLbl}>Vintage yr</span>
+                              <select value={selected[key].vintage} onChange={(e) => update(k, co, "vintage", e.target.value)} style={st.sel}>
+                                {[0,1,2,3,4,5].map((y) => <option key={y} value={y}>{y}</option>)}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* RIGHT */}
+        <section style={st.panel}>
+          <div style={st.panelHead}>
+            <div style={st.viewTabs}>
+              {[["net","Net J-curve"],["components","Called / Dist / NAV"],["cashflow","Annual cash flow"],["compare","Compare"]].map(([v,l]) => (
+                <button key={v} onClick={() => setView(v)} style={{ ...st.tab, ...(view===v?st.tabOn:{}) }}>{l}{v==="compare"&&saved.length?` (${saved.length})`:""}</button>
+              ))}
+            </div>
+            <span style={st.commit}>Committed: <b>${totalCommit.toLocaleString()}M</b></span>
+          </div>
+
+          {chosen.length === 0 && !(view === "compare" && saved.length) ? (
+            <div style={st.empty}>Select companies on the left to plot a portfolio.</div>
+          ) : (
+            <>
+              <div style={{ width: "100%", height: 340, padding: "12px 8px 0" }}>
+                <ResponsiveContainer>
+                  {view === "net" ? (
+                    <LineChart data={chartData} margin={{ top: 8, right: 18, bottom: 6, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ededed" />
+                      <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} tickFormatter={fmtM} width={58} />
+                      <Tooltip formatter={(v,n)=>[fmtM(Number(v)), n==="net"?"Portfolio net":S[n]?.short||n]} labelFormatter={(l)=>`Year ${l}`} />
+                      <Legend formatter={(v)=>v==="net"?"Portfolio (net cash)":S[v]?.short||v} wrapperStyle={{fontSize:11}} />
+                      <ReferenceLine y={0} stroke="#999" />
+                      {activeStrats.map((s)=>(
+                        <Line key={s} type="monotone" dataKey={s} stroke={S[s].accent} strokeWidth={1.3} dot={false} strokeDasharray="4 3" opacity={0.6} />
+                      ))}
+                      <Line type="monotone" dataKey="net" stroke="#111" strokeWidth={3} dot={{r:2}} />
+                    </LineChart>
+                  ) : view === "components" ? (
+                    <LineChart data={chartData} margin={{ top: 8, right: 18, bottom: 6, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ededed" />
+                      <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} tickFormatter={fmtM} width={58} />
+                      <Tooltip formatter={(v,n)=>[fmtM(Number(v)), n]} labelFormatter={(l)=>`Year ${l}`} />
+                      <Legend wrapperStyle={{fontSize:11}} />
+                      <ReferenceLine y={0} stroke="#999" />
+                      <Line type="monotone" dataKey="calledPos" name="Cumulative called" stroke="#c1121f" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="dist" name="Cumulative distributions" stroke="#1f6f5c" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="nav" name="NAV (unrealized)" stroke="#2d7dd2" strokeWidth={2} dot={false} strokeDasharray="5 3" />
+                    </LineChart>
+                  ) : view === "cashflow" ? (
+                    <BarChart data={cashFlowData} margin={{ top: 8, right: 18, bottom: 6, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ededed" />
+                      <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} tickFormatter={fmtM} width={58} />
+                      <Tooltip formatter={(v,n)=>[fmtM(Number(v)), n==="calls"?"Capital calls":n==="distros"?"Distributions":"Net flow"]} labelFormatter={(l)=>`Year ${l}`} />
+                      <Legend formatter={(v)=>v==="calls"?"Capital calls":v==="distros"?"Distributions":"Net flow"} wrapperStyle={{fontSize:11}} />
+                      <ReferenceLine y={0} stroke="#999" />
+                      <Bar dataKey="calls" fill="#c1121f" />
+                      <Bar dataKey="distros" fill="#1f6f5c" />
+                    </BarChart>
+                  ) : (
+                    <LineChart data={compareData} margin={{ top: 8, right: 18, bottom: 6, left: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#ededed" />
+                      <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} tickFormatter={fmtM} width={58} />
+                      <Tooltip formatter={(v,n)=>[fmtM(Number(v)), n==="live"?"Current (unsaved)":saved[Number(n.slice(1))]?.name||n]} labelFormatter={(l)=>`Year ${l}`} />
+                      <Legend formatter={(v)=>v==="live"?"Current (unsaved)":saved[Number(v.slice(1))]?.name||v} wrapperStyle={{fontSize:11}} />
+                      <ReferenceLine y={0} stroke="#999" />
+                      {saved.map((p,i)=>(
+                        <Line key={p.id} type="monotone" dataKey={`p${i}`} stroke={COMPARE_COLORS[i%COMPARE_COLORS.length]} strokeWidth={2.5} dot={false} />
+                      ))}
+                      {chosen.length>0 && <Line type="monotone" dataKey="live" stroke="#111" strokeWidth={2} strokeDasharray="5 3" dot={false} />}
+                    </LineChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+
+              {view !== "compare" && metrics && (
+                <div className="metrics" style={st.metrics}>
+                  <Metric label="Net IRR" value={fmtIrr(metrics.irr)} sub="incl. terminal NAV" highlight />
+                  <Metric label="TVPI" value={fmtMoic(metrics.tvpi)} sub="total value / paid-in" />
+                  <Metric label="DPI" value={fmtMoic(metrics.dpi)} sub="realized" />
+                  <Metric label="RVPI" value={fmtMoic(metrics.rvpi)} sub="unrealized" />
+                  <Metric label="Max drawdown" value={fmtM(metrics.trough)} sub={`${fmtPct(metrics.maxDDpct)} · yr ${metrics.troughYr}`} />
+                  <Metric label="Breakeven" value={metrics.breakeven?`yr ${metrics.breakeven.toFixed(1)}`:"—"} sub="net cash > 0" />
+                </div>
+              )}
+
+              {view !== "compare" && chosen.length > 0 && (
+                <div style={st.saveBar}>
+                  <button onClick={savePortfolio} style={st.saveBtn}>+ Save this portfolio to compare</button>
+                  <button onClick={exportToExcel} style={st.exportBtn}>⭳ Export to Excel</button>
+                  {saved.length > 0 && <span style={st.savedNote}>{saved.length} saved — see the Compare tab</span>}
+                </div>
+              )}
+
+              {view !== "compare" && metrics && metrics.hasLiquidSleeve && (
+                <div style={st.mitigation}>
+                  <b>Effect of liquid strategies:</b> the illiquid sleeve alone troughs at {fmtPct(metrics.ddIll)} of its committed capital. Blending in your liquid strategies (credit / secondaries) brings the whole-portfolio trough to {fmtPct(metrics.ddAll)} — {metrics.ddAll > metrics.ddIll ? "a shallower hole to fund" : "no shallower, because these strategies call capital faster in this model"}.
+                </div>
+              )}
+
+              {view !== "compare" && (
+                <div style={st.constraints}>
+                  <div style={st.constraintHead}>
+                    <span>Guideline checks</span>
+                    <div style={st.limitInputs}>
+                      <label style={st.limLbl}>Max/strategy
+                        <input type="number" value={constraints.maxSingleStrategy} onChange={(e)=>setConstraints((c)=>({...c,maxSingleStrategy:Number(e.target.value)}))} style={st.limIn} />%
+                      </label>
+                      <label style={st.limLbl}>Max/company
+                        <input type="number" value={constraints.maxSingleCompany} onChange={(e)=>setConstraints((c)=>({...c,maxSingleCompany:Number(e.target.value)}))} style={st.limIn} />%
+                      </label>
+                    </div>
+                  </div>
+                  {violations.length === 0 ? (
+                    <div style={st.pass}>✓ Portfolio is within all stated guidelines.</div>
+                  ) : (
+                    <ul style={st.violList}>{violations.map((v,i)=><li key={i} style={st.viol}>⚠ {v}</li>)}</ul>
+                  )}
+                </div>
+              )}
+
+              {view === "compare" && (
+                <div style={st.compareWrap}>
+                  {saved.length === 0 ? (
+                    <div style={st.compareEmpty}>No saved portfolios yet. Build one, then hit "Save this portfolio to compare" — do it again with a different mix to overlay them here.</div>
+                  ) : (
+                    <>
+                      <table style={st.cmpTable}>
+                        <thead>
+                          <tr>
+                            <th style={st.cmpTh}>Portfolio</th>
+                            <th style={st.cmpThR}>Committed</th>
+                            <th style={st.cmpThR}>Net IRR</th>
+                            <th style={st.cmpThR}>TVPI</th>
+                            <th style={st.cmpThR}>DPI</th>
+                            <th style={st.cmpThR}>Max DD</th>
+                            <th style={st.cmpThR}>Breakeven</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {saved.map((p,i)=>(
+                            <tr key={p.id}>
+                              <td style={st.cmpTd}><span style={{...st.dot, background: COMPARE_COLORS[i%COMPARE_COLORS.length]}} />{p.name} <span style={st.cmpScen}>({SCENARIOS[p.scenario].label})</span></td>
+                              <td style={st.cmpTdR}>${p.commit.toLocaleString()}M</td>
+                              <td style={{...st.cmpTdR, fontWeight:700, color:"#1f6f5c"}}>{fmtIrr(p.metrics.irr)}</td>
+                              <td style={st.cmpTdR}>{fmtMoic(p.metrics.tvpi)}</td>
+                              <td style={st.cmpTdR}>{fmtMoic(p.metrics.dpi)}</td>
+                              <td style={st.cmpTdR}>{fmtPct(p.metrics.maxDDpct)}</td>
+                              <td style={st.cmpTdR}>{p.metrics.breakeven?`yr ${p.metrics.breakeven.toFixed(1)}`:"—"}</td>
+                            </tr>
+                          ))}
+                          {chosen.length>0 && metrics && (
+                            <tr>
+                              <td style={st.cmpTd}><span style={{...st.dot, background:"#111"}} />Current (unsaved)</td>
+                              <td style={st.cmpTdR}>${totalCommit.toLocaleString()}M</td>
+                              <td style={{...st.cmpTdR, fontWeight:700, color:"#1f6f5c"}}>{fmtIrr(metrics.irr)}</td>
+                              <td style={st.cmpTdR}>{fmtMoic(metrics.tvpi)}</td>
+                              <td style={st.cmpTdR}>{fmtMoic(metrics.dpi)}</td>
+                              <td style={st.cmpTdR}>{fmtPct(metrics.maxDDpct)}</td>
+                              <td style={st.cmpTdR}>{metrics.breakeven?`yr ${metrics.breakeven.toFixed(1)}`:"—"}</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                      <button onClick={clearSaved} style={st.clearBtn}>Clear saved</button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <p style={st.disc}>Illustrative model — stylized net-cash paths scaled by commitments and offset by vintage year, under a {SCENARIOS[scenario].label.toLowerCase()} scenario. IRR folds terminal NAV into the final year as a liquidating distribution. Not a forecast or investment advice.</p>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, sub, highlight }) {
+  return (
+    <div style={{ ...st.metricCard, ...(highlight ? st.metricCardHi : {}) }}>
+      <div style={st.metricLabel}>{label}</div>
+      <div style={{ ...st.metricValue, ...(highlight ? { color: "#1f6f5c" } : {}) }}>{value}</div>
+      {sub && <div style={st.metricSub}>{sub}</div>}
+    </div>
+  );
+}
+
+const st = {
+  app: { fontFamily: "'Inter', system-ui, sans-serif", background: "#f5f5f3", color: "#1a1a1a", padding: 18, minHeight: "100%" },
+  header: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, gap: 16, flexWrap: "wrap" },
+  h1: { fontSize: 22, fontWeight: 700, margin: 0, letterSpacing: "-0.02em" },
+  sub: { fontSize: 13.5, color: "#555", margin: "3px 0 0" },
+  scenarioBox: { display: "flex", gap: 4, background: "#ececea", padding: 3, borderRadius: 8 },
+  scBtn: { border: "none", background: "transparent", padding: "6px 12px", fontSize: 12.5, borderRadius: 6, cursor: "pointer", color: "#555", fontWeight: 500 },
+  scBtnOn: { background: "#fff", color: "#111", boxShadow: "0 1px 2px rgba(0,0,0,.08)", fontWeight: 600 },
+  grid: { display: "grid", gridTemplateColumns: "minmax(300px, 1fr) minmax(360px, 1.5fr)", gap: 16, alignItems: "start" },
+  panel: { background: "#fff", border: "1px solid #e6e6e6", borderRadius: 10, overflow: "hidden" },
+  panelHead: { padding: "10px 14px", fontSize: 13, fontWeight: 600, borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  stratList: { maxHeight: 720, overflowY: "auto", padding: 8 },
+  stratBlock: { marginBottom: 8 },
+  stratName: { padding: "6px 10px", fontSize: 12.5, fontWeight: 600, background: "#fafafa", borderRadius: 4, display: "flex", justifyContent: "space-between", alignItems: "center" },
+  stratMeta: { fontWeight: 500, fontSize: 11, color: "#999" },
+  coWrap: { padding: "3px 8px 3px 12px" },
+  coLabel: { display: "flex", gap: 8, alignItems: "center", cursor: "pointer" },
+  controls: { display: "flex", gap: 10, margin: "4px 0 4px 24px" },
+  ctrl: { display: "flex", alignItems: "center", gap: 4 },
+  ctrlLbl: { fontSize: 10.5, color: "#999" },
+  numIn: { width: 52, padding: "2px 4px", fontSize: 12, border: "1px solid #ddd", borderRadius: 4, textAlign: "right" },
+  sel: { fontSize: 12, padding: "2px 4px", border: "1px solid #ddd", borderRadius: 4 },
+  viewTabs: { display: "flex", gap: 3 },
+  tab: { border: "1px solid #e0e0e0", background: "#fafafa", padding: "5px 10px", fontSize: 12, borderRadius: 6, cursor: "pointer", color: "#666" },
+  tabOn: { background: "#111", color: "#fff", borderColor: "#111", fontWeight: 600 },
+  commit: { fontWeight: 400, color: "#555", fontSize: 12 },
+  empty: { padding: 56, textAlign: "center", color: "#999", fontSize: 14 },
+  metrics: { display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8, padding: "10px 14px" },
+  metricCard: { background: "#fafafa", border: "1px solid #eee", borderRadius: 8, padding: "9px 10px" },
+  metricCardHi: { background: "#f0f6f4", border: "1px solid #cfe3db" },
+  metricLabel: { fontSize: 10.5, color: "#888", fontWeight: 600 },
+  metricValue: { fontSize: 16, fontWeight: 700, marginTop: 2 },
+  metricSub: { fontSize: 10, color: "#aaa", marginTop: 1 },
+  saveBar: { display: "flex", alignItems: "center", gap: 12, padding: "0 14px 2px" },
+  saveBtn: { border: "1px solid #1f6f5c", background: "#1f6f5c", color: "#fff", padding: "7px 12px", fontSize: 12.5, borderRadius: 7, cursor: "pointer", fontWeight: 600 },
+  exportBtn: { border: "1px solid #1f6f5c", background: "#fff", color: "#1f6f5c", padding: "7px 12px", fontSize: 12.5, borderRadius: 7, cursor: "pointer", fontWeight: 600 },
+  savedNote: { fontSize: 11.5, color: "#888" },
+  mitigation: { margin: "4px 14px 0", padding: "10px 12px", background: "#f0f6f4", border: "1px solid #d3e6df", borderRadius: 8, fontSize: 12.5, lineHeight: 1.5, color: "#234" },
+  constraints: { margin: "10px 14px 0", border: "1px solid #eee", borderRadius: 8, overflow: "hidden" },
+  constraintHead: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", background: "#fafafa", fontSize: 12.5, fontWeight: 600, gap: 8, flexWrap: "wrap" },
+  limitInputs: { display: "flex", gap: 12 },
+  limLbl: { fontSize: 11, color: "#666", display: "flex", alignItems: "center", gap: 4, fontWeight: 400 },
+  limIn: { width: 42, padding: "2px 4px", fontSize: 11, border: "1px solid #ddd", borderRadius: 4, textAlign: "right" },
+  pass: { padding: "8px 12px", fontSize: 12.5, color: "#1f6f5c" },
+  violList: { margin: 0, padding: "6px 12px 8px 12px", listStyle: "none" },
+  viol: { fontSize: 12.5, color: "#c1121f", padding: "2px 0" },
+  compareWrap: { padding: "6px 14px 0" },
+  compareEmpty: { padding: "24px 12px", textAlign: "center", color: "#999", fontSize: 13, lineHeight: 1.5 },
+  cmpTable: { width: "100%", borderCollapse: "collapse", fontSize: 12.5 },
+  cmpTh: { textAlign: "left", padding: "6px 8px", borderBottom: "2px solid #eee", color: "#888", fontWeight: 600, fontSize: 11 },
+  cmpThR: { textAlign: "right", padding: "6px 8px", borderBottom: "2px solid #eee", color: "#888", fontWeight: 600, fontSize: 11 },
+  cmpTd: { padding: "7px 8px", borderBottom: "1px solid #f0f0f0", display: "flex", alignItems: "center", gap: 6 },
+  cmpTdR: { padding: "7px 8px", borderBottom: "1px solid #f0f0f0", textAlign: "right" },
+  cmpScen: { color: "#aaa", fontSize: 11 },
+  dot: { width: 9, height: 9, borderRadius: "50%", display: "inline-block", flexShrink: 0 },
+  clearBtn: { marginTop: 10, border: "1px solid #ddd", background: "#fff", color: "#888", padding: "5px 10px", fontSize: 11.5, borderRadius: 6, cursor: "pointer" },
+  disc: { fontSize: 10.5, color: "#aaa", padding: "8px 14px 14px", lineHeight: 1.4 },
+};
+
+ReactDOM.createRoot(document.getElementById("root")).render(<PEJCurveTool />);
+</script>
+</body></html>

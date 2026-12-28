@@ -1,0 +1,6 @@
+{
+  "name": "fund-finance-tools",
+  "private": true,
+  "description": "Interactive private equity fund models: waterfall, J-curve and three-statement",
+  "scripts": { "test": "node --test test/*.test.js" }
+}
